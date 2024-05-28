@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Controller\Api;
+namespace App\Controller\Api\V1\User;
 
 use App\Entity\UserAddress;
 use Doctrine\ORM\EntityManagerInterface;
