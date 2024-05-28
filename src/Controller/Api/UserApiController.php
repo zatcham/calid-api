@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace App\Controller\Api;
 
+use App\Entity\UserAddress;
+use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
@@ -27,5 +30,70 @@ class UserApiController extends AbstractController
         $userArray['roles'] = $user->getRoles();
         $userArray['email'] = $user->getEmail();
         return new JsonResponse($userArray, 200);
+    }
+
+    #[Route('/api/v1/user/address', name: 'api.user-address', methods: ['GET'])]
+    public function getAddress(Request $request): JsonResponse {
+        $user = $this->getUser();
+        if (!$user) {
+            return new JsonResponse(['message' => 'Not authorized'], 403);
+        }
+
+        $userAddressArray = array();
+        $userAddressArray['address_line'] = $user->getAddress()->getAddressLine();
+        $userAddressArray['city'] = $user->getAddress()->getCity();
+        $userAddressArray['country'] = $user->getAddress()->getCountry();
+        $userAddressArray['post_code'] = $user->getAddress()->getPostCode();
+
+        return new JsonResponse($userAddressArray, 200);
+    }
+
+    #[Route('/api/v1/user/address/set', name: 'api.user-address-set', methods: ['POST'])]
+    public function setAddress(Request $request, EntityManagerInterface $em): Response {
+        $user = $this->getUser();
+        if (!$user) {
+            return new JsonResponse(['message' => 'Not authorized'], 403);
+        }
+        $data = json_decode($request->getContent(), true);
+        // Check if user already has an address, otherwise make them one
+        $address = $user->getAddress();
+        if ($address) {
+            $address->setAddressLine($data['address_line']);
+            $address->setCity($data['city']);
+            $address->setCountry($data['country']);
+            $address->setPostCode($data['post_code']);
+            $user->setAddress($address);
+        } else {
+            $userAddress = new UserAddress();
+            $userAddress->setAddressLine($data['address_line']);
+            $userAddress->setCity($data['city']);
+            $userAddress->setCountry($data['country']);
+            $userAddress->setPostCode($data['post_code']);
+            $user->setAddress($userAddress);
+        }
+        $em->persist($user);
+        $em->flush();
+        return new JsonResponse(['message' => 'Address set'], 200);
+    }
+
+    #[Route('/api/v1/user/info/set', name: 'api.user-info-set', methods: ['POST'])]
+    public function setUserInfo(Request $request, EntityManagerInterface $em) : JsonResponse {
+        $user = $this->getUser();
+        if (!$user) {
+            return new JsonResponse(['message' => 'Not authorized'], 403);
+        }
+        $data = json_decode($request->getContent(), true);
+        if (isset($data['first_name'])) {
+            $user->setFirstName($data['first_name']);
+        }
+        if (isset($data['last_name'])) {
+            $user->setLastName($data['last_name']);
+        }
+        if (isset($data['email'])) {
+            $user->setEmail($data['email']);
+        }
+        $em->persist($user);
+        $em->flush();
+        return new JsonResponse(['message' => 'User info updated'], 200);
     }
 }

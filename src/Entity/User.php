@@ -50,9 +50,19 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     #[ORM\OneToMany(targetEntity: Sensor::class, mappedBy: 'user')]
     private Collection $sensors;
 
+    /**
+     * @var Collection<int, SensorTags>
+     */
+    #[ORM\OneToMany(targetEntity: SensorTags::class, mappedBy: 'user')]
+    private Collection $sensorTags;
+
+    #[ORM\OneToOne(cascade: ['persist', 'remove'])]
+    private ?UserAddress $address = null;
+
     public function __construct()
     {
         $this->sensors = new ArrayCollection();
+        $this->sensorTags = new ArrayCollection();
     }
 
     public function getId(): ?int
@@ -192,6 +202,48 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
                 $sensor->setUser(null);
             }
         }
+
+        return $this;
+    }
+
+    /**
+     * @return Collection<int, SensorTags>
+     */
+    public function getSensorTags(): Collection
+    {
+        return $this->sensorTags;
+    }
+
+    public function addSensorTag(SensorTags $sensorTag): static
+    {
+        if (!$this->sensorTags->contains($sensorTag)) {
+            $this->sensorTags->add($sensorTag);
+            $sensorTag->setUser($this);
+        }
+
+        return $this;
+    }
+
+    public function removeSensorTag(SensorTags $sensorTag): static
+    {
+        if ($this->sensorTags->removeElement($sensorTag)) {
+            // set the owning side to null (unless already changed)
+            if ($sensorTag->getUser() === $this) {
+                $sensorTag->setUser(null);
+            }
+        }
+
+        return $this;
+    }
+
+    public function getAddress(): ?UserAddress
+    {
+        return $this->address;
+    }
+
+    public function setAddress(?UserAddress $address): static
+    {
+        $this->address = $address;
 
         return $this;
     }
