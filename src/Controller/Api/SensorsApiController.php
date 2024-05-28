@@ -155,6 +155,15 @@ class SensorsApiController extends AbstractController
         $newArray['status'] = $sensor->getStatus();
         $newArray['unique_id'] = $sensor->getUniqueId();
         $newArray['data_types'] = $sensor->getDataTypes();
+        $tags = $sensor->getTags();
+        $tagsArray = array();
+        foreach ($tags as $tag) {
+            $tagArray['name'] = $tag->getName();
+            $tagArray['unique_id'] = $tag->getUniqueId();
+            $tagArray['created_at'] = $tag->getCreatedAt()->format('Y-m-d H:i:s');
+            $tagsArray[] = $tagArray;
+        }
+        $newArray['tags'] = $tagsArray;
         return $newArray;
     }
 }
