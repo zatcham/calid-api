@@ -1,6 +1,8 @@
 <?php
 namespace App\Service;
 
+use DateTime;
+use DateTimeZone;
 use InfluxDB2\Client;
 use InfluxDB2\Point;
 use InfluxDB2\WriteType;
@@ -14,15 +16,14 @@ class InfluxDBService
     private string $org;
 
     public function __construct(ClientInterface $httpClient, string $url, string $token, string $bucket, string $org)
-    {
+    { // Service variables are set in services.yaml from env
         $options = [
             "url" => $url,
             "token" => $token,
             "bucket" => $bucket,
             "org" => $org,
-            "httpClient" => $httpClient,
-            "precision" => 'ns'
- // or WriteType::S depending on your precision need
+            "httpClient" => $httpClient, // Guzzle is bloated so we wont use it
+            "precision" => 'ns' // Not sure if this much precision is needed TODO: Check
         ];
 
         $this->client = new Client($options);
@@ -49,8 +50,9 @@ class InfluxDBService
                 }
             }
 
-            if (isset($pointData['time'])) {
-                $point->time($pointData['time']);
+            if (isset($pointData['time'])) { // Time should arrive as ISO8601 and sent as ns
+                $dateTime = new DateTime($pointData['time'], new DateTimeZone('UTC'));
+                $point->time($dateTime->getTimestamp() * 1000000000);
             }
 
             return $point;
