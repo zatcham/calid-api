@@ -33,6 +33,7 @@ class SensorInfluxController extends AbstractController
                 return new JsonResponse(['status' => 'error', 'message' => 'Missing required fields'], 400);
             }
 
+
             // Prepare the data for InfluxDB
             $pointData = [
                 [
@@ -57,13 +58,14 @@ class SensorInfluxController extends AbstractController
         }
     }
 
-    #[Route('/sensor/data/', name: 'api.sensor.data-query', methods: ['GET', 'OPTIONS'])]
+    // Get sensor data from Influx based on user selection
+    #[Route('/api/v1/sensor/data/', name: 'api.sensor.data-query', methods: ['GET', 'OPTIONS'])]
     public function querySensorData(Request $request): JsonResponse
     {
         try {
             $sensorIds = $request->query->all('sensorIds', []); // Array of sensor IDs
             $startDate = $request->query->get('start_date', '-7d'); // Default to the past 7 days if not provided
-//            $endDate = $request->query->get('end_date', 'now()'); // Default to current time if not provided
+            $endDate = $request->query->get('end_date', 'now()'); // Default to current time if not provided
             $dataTypes = $request->query->all('data_types', []); // Array of selected data types (e.g., temperature, humidity)
 
             $queries = [];
@@ -82,10 +84,6 @@ class SensorInfluxController extends AbstractController
                 $sensorData = $this->influxDBService->queryData($query);
                 $queries = array_merge($queries, $this->processSensorDataResponse(json_encode($sensorData, JSON_PRETTY_PRINT)));
             }
-//            foreach ($queries as $query) {
-//                $proccessedData[] = $this->processSensorDataResponse(json_encode($query, JSON_PRETTY_PRINT));
-//            }
-
             return new JsonResponse($queries, 200);
         } catch (\Exception $e) {
             $this->logger->error('Failed to query sensor data from InfluxDB', ['exception' => $e]);
@@ -93,26 +91,8 @@ class SensorInfluxController extends AbstractController
         }
     }
 
-    private function getData(string $sensorId)
-    {
-        try {
-            $timeRange = '-7d'; // Default to the past 7 days if not provided
-            $query = sprintf(
-                'from(bucket: "%s") |> range(start: %s) |> filter(fn: (r) => r._measurement == "sensor_data" and r.sensor_id == "%s")',
-                $_ENV['INFLUXDB_BUCKET'],
-                $timeRange,
-                $sensorId
-            );
-            $tables = $this->influxDBService->queryData($query);
-            return $this->processSensorDataResponse(json_encode($tables, JSON_PRETTY_PRINT));
-        } catch (\Exception $e) {
-            $this->logger->error('Failed to query sensor data from InfluxDB', ['exception' => $e]);
-            return ['status' => 'error', 'message' => $e->getMessage()];
-        }
-    }
-
     // Process the response from InfluxDB to a more readable format
-    private function processSensorDataResponse($tables)
+    private function processSensorDataResponse(String $tables): array
     {
         $processedData = [];
 
@@ -126,8 +106,8 @@ class SensorInfluxController extends AbstractController
             }
             $processedData[] = [
                 'time' => $record['_time'],
-                'data_type' => $record['data_type'],
-                'unit' => $record['unit'],
+                'data_type' => ucfirst($record['data_type']),
+                'unit' => ucfirst($record['unit']),
                 'sensor_id' => $record['sensor_id'],
                 'value' => $record['_value'],
             ];
