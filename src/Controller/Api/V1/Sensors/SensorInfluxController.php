@@ -57,11 +57,40 @@ class SensorInfluxController extends AbstractController
         }
     }
 
-    #[Route('/sensor/data/{sensorId}', name: 'api.sensor.data-query', methods: ['GET'])]
-    public function querySensorData(string $sensorId, Request $request): JsonResponse
+    #[Route('/sensor/data/', name: 'api.sensor.data-query', methods: ['GET', 'OPTIONS'])]
+    public function querySensorData(Request $request): JsonResponse
     {
-        $data = $this->getData($sensorId);
-        return new JsonResponse($data);
+        try {
+            $sensorIds = $request->query->all('sensorIds', []); // Array of sensor IDs
+            $startDate = $request->query->get('start_date', '-7d'); // Default to the past 7 days if not provided
+//            $endDate = $request->query->get('end_date', 'now()'); // Default to current time if not provided
+            $dataTypes = $request->query->all('data_types', []); // Array of selected data types (e.g., temperature, humidity)
+
+            $queries = [];
+            foreach ($sensorIds as $sensorId) {
+                $query = sprintf(
+                    'from(bucket: "%s") |> range(start: %s) |> filter(fn: (r) => r._measurement == "sensor_data" and r.sensor_id == "%s")',
+                    $_ENV['INFLUXDB_BUCKET'],
+                    $startDate,
+                    $sensorId
+                );
+
+                if (!empty($dataTypes)) {
+                    $query .= sprintf(' |> filter(fn: (r) => r.data_type in %s)', json_encode($dataTypes));
+                }
+
+                $sensorData = $this->influxDBService->queryData($query);
+                $queries = array_merge($queries, $this->processSensorDataResponse(json_encode($sensorData, JSON_PRETTY_PRINT)));
+            }
+//            foreach ($queries as $query) {
+//                $proccessedData[] = $this->processSensorDataResponse(json_encode($query, JSON_PRETTY_PRINT));
+//            }
+
+            return new JsonResponse($queries, 200);
+        } catch (\Exception $e) {
+            $this->logger->error('Failed to query sensor data from InfluxDB', ['exception' => $e]);
+            return new JsonResponse(['status' => 'error', 'message' => $e->getMessage()], 500);
+        }
     }
 
     private function getData(string $sensorId)
@@ -100,7 +129,7 @@ class SensorInfluxController extends AbstractController
                 'data_type' => $record['data_type'],
                 'unit' => $record['unit'],
                 'sensor_id' => $record['sensor_id'],
-                 'value' => $record['_value'],
+                'value' => $record['_value'],
             ];
         }
 
