@@ -2,6 +2,7 @@
 namespace App\Controller\Api\V1\Sensors;
 
 use App\Service\InfluxDBService;
+use DateTime;
 use Psr\Log\LoggerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -20,7 +21,7 @@ class SensorInfluxController extends AbstractController
     }
 
     #[Route('/sensor/data/write', name: 'api.sensor.data-write', methods: ['POST'])]
-    public function writeDataP(Request $request): JsonResponse
+    public function writeData(Request $request): JsonResponse
     {
         try {
             $data = json_decode($request->getContent(), true);
@@ -64,16 +65,30 @@ class SensorInfluxController extends AbstractController
     {
         try {
             $sensorIds = $request->query->all('sensorIds', []); // Array of sensor IDs
-            $startDate = $request->query->get('start_date', '-7d'); // Default to the past 7 days if not provided
-            $endDate = $request->query->get('end_date', 'now()'); // Default to current time if not provided
+            $startDate = $request->query->get('startDate', '-7d'); // Default to the past 7 days if not provided
+            $endDate = $request->query->get('endDate', 'now()'); // Default to current time if not provided
             $dataTypes = $request->query->all('data_types', []); // Array of selected data types (e.g., temperature, humidity)
+            // Check if the start/end date is empty, if so set defaults. This is needed as form submits those values even if not set
+            if (empty($startDate)) {
+                $startTimestamp = '-7d'; // Default val
+            } else {
+                $startTimestamp = new DateTime($startDate); // Convert to ms since epoch
+                $startTimestamp = $startTimestamp->getTimestamp();
+            }
+            if (empty($endDate)) {
+                $endDate = 'now()'; // Default val
+            } else {
+                $endTimestamp = new DateTime($endDate); // Convert to ms since epoch
+                $endTimestamp = $endTimestamp->getTimestamp();
+            }
 
             $queries = [];
             foreach ($sensorIds as $sensorId) {
                 $query = sprintf(
-                    'from(bucket: "%s") |> range(start: %s) |> filter(fn: (r) => r._measurement == "sensor_data" and r.sensor_id == "%s")',
+                    'from(bucket: "%s") |> range(start: %s, stop: %s) |> filter(fn: (r) => r._measurement == "sensor_data" and r.sensor_id == "%s")',
                     $_ENV['INFLUXDB_BUCKET'],
-                    $startDate,
+                    $startTimestamp ,
+                    $endTimestamp,
                     $sensorId
                 );
 
