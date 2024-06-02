@@ -59,6 +59,9 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     #[ORM\OneToOne(cascade: ['persist', 'remove'])]
     private ?UserAddress $address = null;
 
+    #[ORM\OneToOne(mappedBy: 'user', cascade: ['persist', 'remove'])]
+    private ?UserSettings $userSettings = null;
+
     public function __construct()
     {
         $this->sensors = new ArrayCollection();
@@ -244,6 +247,28 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     public function setAddress(?UserAddress $address): static
     {
         $this->address = $address;
+
+        return $this;
+    }
+
+    public function getUserSettings(): ?UserSettings
+    {
+        return $this->userSettings;
+    }
+
+    public function setUserSettings(?UserSettings $userSettings): static
+    {
+        // unset the owning side of the relation if necessary
+        if ($userSettings === null && $this->userSettings !== null) {
+            $this->userSettings->setUser(null);
+        }
+
+        // set the owning side of the relation if necessary
+        if ($userSettings !== null && $userSettings->getUser() !== $this) {
+            $userSettings->setUser($this);
+        }
+
+        $this->userSettings = $userSettings;
 
         return $this;
     }
