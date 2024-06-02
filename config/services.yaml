@@ -20,5 +20,12 @@ services:
             - '../src/Entity/'
             - '../src/Kernel.php'
 
+    App\Service\InfluxDBService:
+        arguments:
+            $url: '%env(INFLUXDB_URL)%'
+            $token: '%env(INFLUXDB_TOKEN)%'
+            $bucket: '%env(INFLUXDB_BUCKET)%'
+            $org: '%env(INFLUXDB_ORG)%'
+
     # add more service definitions when explicit configuration is needed
     # please note that last definitions always *replace* previous ones
