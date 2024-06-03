@@ -85,7 +85,7 @@ class SensorInfluxController extends AbstractController
             $queries = [];
             foreach ($sensorIds as $sensorId) {
                 $query = sprintf(
-                    'from(bucket: "%s") |> range(start: %s, stop: %s) |> filter(fn: (r) => r._measurement == "sensor_data" and r.sensor_id == "%s")',
+                    'from(bucket: "%s") |> range(start: %s, stop: %s) |> filter(fn: (r) => r._measurement == "sensorData" and r.sensor_id == "%s")',
                     $_ENV['INFLUXDB_BUCKET'],
                     $startTimestamp ,
                     $endTimestamp,
@@ -97,7 +97,7 @@ class SensorInfluxController extends AbstractController
                 }
 
                 $sensorData = $this->influxDBService->queryData($query);
-                $queries = array_merge($queries, $this->processSensorDataResponse(json_encode($sensorData, JSON_PRETTY_PRINT)));
+                $queries = array_merge($queries, $this->processSensorDataResponse($sensorData));
             }
             return new JsonResponse($queries, 200);
         } catch (\Exception $e) {
@@ -107,25 +107,27 @@ class SensorInfluxController extends AbstractController
     }
 
     // Process the response from InfluxDB to a more readable format
-    private function processSensorDataResponse(String $tables): array
+    private function processSensorDataResponse($tables): array
     {
         $processedData = [];
 
-        $tables = json_decode($tables, true);
+        $records = array_merge(...array_map(function ($table): array {
+            return $table->records;
+        }, $tables));
 
-        foreach ($tables as $entry) {
-            $record = $entry['records'][0]['values']; // Assuming each entry has only one record
+        $values = array_map(function ($record): array {
+            return $record->values;
+        }, $records);
 
-            if (!isset($record['unit'])) {
-                $record['unit'] = 'N/A';
-            }
+        foreach($values as $value) {
             $processedData[] = [
-                'time' => $record['_time'],
-                'data_type' => ucfirst($record['data_type']),
-                'unit' => ucfirst($record['unit']),
-                'sensor_id' => $record['sensor_id'],
-                'value' => $record['_value'],
+                'time' => $value['_time'],
+                'data_type' => ucfirst($value['data_type']),
+                'unit' => ucfirst($value['unit']),
+                'sensor_id' => $value['sensor_id'],
+                'value' => $value['_value'],
             ];
+
         }
 
         return $processedData;
