@@ -76,7 +76,7 @@ class SensorInfluxController extends AbstractController
                 $startTimestamp = $startTimestamp->getTimestamp();
             }
             if (empty($endDate)) {
-                $endDate = 'now()'; // Default val
+                $endTimestamp = 'now()'; // Default val
             } else {
                 $endTimestamp = new DateTime($endDate); // Convert to ms since epoch
                 $endTimestamp = $endTimestamp->getTimestamp();
