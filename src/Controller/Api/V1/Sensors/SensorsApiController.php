@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controller\Api\V1\Sensors;
 
 use App\Entity\Sensor;
+use App\Service\InfluxDBService;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -15,6 +16,11 @@ use Symfony\Component\Serializer\SerializerInterface;
 
 class SensorsApiController extends AbstractController
 {
+
+    public function __construct(private readonly InfluxDBService $influxDBService)
+    {
+    }
+
     // List all sensors that belong to the current user
     #[Route('/api/v1/sensors/list', name: 'api.sensors-list', methods: ['GET'])]
     public function listAllSensors(): Response
@@ -131,8 +137,79 @@ class SensorsApiController extends AbstractController
         return new JsonResponse(['message' => 'Sensor updated'], Response::HTTP_OK);
     }
 
+    #[Route('/api/v1/sensor/last-seen/{unique_id}', name: 'api.sensor-last-seen', methods: ['GET'])]
+    public function getLastSeen(string $unique_id, EntityManagerInterface $em): JsonResponse {
+        // Check if logged in, unique ID is valid, sensor exists and belongs to user
+        if (!$this->getUser()) {
+            return new JsonResponse(['message' => 'Not authorized'], Response::HTTP_UNAUTHORIZED);
+        }
+        if (!$unique_id) {
+            return new JsonResponse(['message' => 'Invalid sensor ID'], Response::HTTP_BAD_REQUEST);
+        }
+        if (!$em->getRepository(Sensor::class)->findOneBy(['unique_id' => $unique_id])) { // Could merge these 2 into one?
+            return new JsonResponse(['message' => 'Sensor not found'], Response::HTTP_NOT_FOUND);
+        }
+        if (!$em->getRepository(Sensor::class)->findOneBy(['unique_id' => $unique_id])->getUser() !== $this->getUser()) {
+            return new JsonResponse(['message' => 'Forbidden'], Response::HTTP_FORBIDDEN);
+        }
+        // Return response
+        return new JsonResponse(['last_seen' => $this->getLastSeenFromInflux($unique_id), 'sensor' => $unique_id]);
+    }
+
+    // Update status of a sensor (empty body POST, vars sent in URL)
+    #[Route('/api/v1/sensor/status/{unique_id}/{status}', name: 'api.sensor-status', methods: ['POST'])]
+    public function updateSensorStatus(string $unique_id, string $status, EntityManagerInterface $em) : JsonResponse {
+        $sensor = $em->getRepository(Sensor::class)->findOneBy(['unique_id' => $unique_id]); // Get sensor
+        // Checks
+        if (!$sensor) {
+            return new JsonResponse(['message' => 'Sensor not found'], Response::HTTP_NOT_FOUND);
+        }
+        $user = $this->getUser();
+        if (!$user) {
+            return new JsonResponse(['message' => 'Not authorized'], Response::HTTP_UNAUTHORIZED);
+        }
+        if ($sensor->getUser() !== $user) {
+            return new JsonResponse(['message' => 'Forbidden'], Response::HTTP_FORBIDDEN);
+        }
+        $validStatuses = ['online', 'offline', 'alert', 'pending']; // Pending = pending adoption
+        if (!in_array($status, $validStatuses)) {
+            return new JsonResponse(['message' => 'Invalid status'], Response::HTTP_BAD_REQUEST);
+        }
+        // Should all be ok now
+        $sensor->setStatus($status);
+        // Set new status in DB
+        $em->persist($sensor);
+        $em->flush();
+        return new JsonResponse(['message' => 'Sensor status updated', 'sensor' => $unique_id, 'status' => $status], Response::HTTP_OK);
+    }
+
 
     // Helper functions for this controller
+    // Get the last seen time of a sensor from InfluxDB
+    private function getLastSeenFromInflux(string $unique_id) : String {
+        try {
+            $query = sprintf(
+                'from(bucket: "%s") |> range(start: -7d) |> filter(fn: (r) => r._measurement == "sensor_data" and r.sensor_id == "%s") |> last()',
+                $_ENV['INFLUXDB_BUCKET'],
+                $unique_id
+            );
+
+            // Get response of query and extract the last seen time (first record, _time)
+            $records = array_merge(...array_map(function ($table): array {
+                return $table->records;
+            }, $this->influxDBService->queryData($query)));
+
+            $values = array_map(function ($record): array {
+                return $record->values;
+            }, $records);
+            $lastSeen = new \DateTime($values[0]['_time']);
+            return $lastSeen->format('Y-m-d H:i:s');
+        }
+        catch (\Exception $e) {
+            return 'Error';
+        }
+    }
+
     // Generate a pseudo-random sensor ID for new sensors
     private function generateSensorId() : String {
         $characters = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
@@ -154,6 +231,7 @@ class SensorsApiController extends AbstractController
         $newArray['status'] = $sensor->getStatus();
         $newArray['unique_id'] = $sensor->getUniqueId();
         $newArray['data_types'] = $sensor->getDataTypes();
+        $newArray['last_seen'] = $this->getLastSeenFromInflux($sensor->getUniqueId());
         $tags = $sensor->getTags();
         $tagsArray = array();
         foreach ($tags as $tag) {
