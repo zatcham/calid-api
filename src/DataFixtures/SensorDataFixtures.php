@@ -42,7 +42,11 @@ class SensorDataFixtures extends Fixture
                 ]
             ];
             echo("Writing data point: " . json_encode($pointData) . "\n");
-            $this->influxDBService->writeData($pointData);
+            try {
+                $this->influxDBService->writeData($pointData);
+            } catch (\Exception $e) {
+                echo("Failed to write data point: " . $e->getMessage() . "\n"); // Sometimes we get a column value conflict, TODO: Debug
+            }
         }
         // Shouldn't need to flush as it is using Influx and not doctrine
     }
