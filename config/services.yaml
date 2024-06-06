@@ -26,6 +26,14 @@ services:
             $token: '%env(INFLUXDB_TOKEN)%'
             $bucket: '%env(INFLUXDB_BUCKET)%'
             $org: '%env(INFLUXDB_ORG)%'
+    App\Security\SensorProvider:
+        arguments:
+            $em: '@doctrine.orm.entity_manager'
+
+    App\Security\SensorApiAuthenticator:
+        arguments:
+            $em: '@doctrine.orm.entity_manager'
+            $sensorProvider: '@App\Security\SensorProvider'
 
     # add more service definitions when explicit configuration is needed
     # please note that last definitions always *replace* previous ones
