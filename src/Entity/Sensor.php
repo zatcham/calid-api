@@ -41,11 +41,11 @@
         #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
         private ?bool $protected = false;
 
-        /**
-         * @var Collection<int, SensorTags>
-         */
         #[ORM\ManyToMany(targetEntity: SensorTags::class, inversedBy: 'sensors')]
         private Collection $tags;
+
+        #[ORM\Column(length: 255, nullable: true)]
+        private ?string $api_key = null;
 
         public function __construct()
         {
@@ -171,6 +171,16 @@
         {
             $this->tags->removeElement($tag);
 
+            return $this;
+        }
+
+        public function getApiKey(): ?string
+        {
+            return $this->api_key;
+        }
+
+        public function setApiKey(string $api_key): static {
+            $this->api_key = $api_key;
             return $this;
         }
     }
