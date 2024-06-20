@@ -3,7 +3,9 @@
 namespace App\EventListener;
 
 use App\Entity\LoginAttempt;
+use App\Entity\User;
 use Doctrine\ORM\EntityManagerInterface;
+use Lexik\Bundle\JWTAuthenticationBundle\Event\AuthenticationSuccessEvent;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 use Symfony\Component\Mailer\MailerInterface;
@@ -29,25 +31,37 @@ final class LoginAttemptListener
         $this->urlGenerator = $urlGenerator;
     }
 
-    #[AsEventListener(event: 'security.interactive_login')]
-    public function onSecurityInteractiveLogin(InteractiveLoginEvent $event): void
+    #[AsEventListener(event: 'lexik_jwt_authentication.on_authentication_success')]
+    public function onLexikJwtAuthenticationOnAuthenticationSuccess(AuthenticationSuccessEvent $event): void
     {
+        $user = $event->getUser();
+        if (!$user instanceof User) {
+            return;
+        }
+
         $userAgent = $_SERVER['HTTP_USER_AGENT'];
         $ipAddress = $_SERVER['REMOTE_ADDR'];
-        $ipAddress = '82.5.71.48';
-
 
         $loginAttempt = new LoginAttempt();
         $loginAttempt->setUserAgent($userAgent);
         $loginAttempt->setIpAddress($ipAddress);
-        $loginAttempt->setUser($event->getAuthenticationToken()->getUser());
+        $loginAttempt->setUser($user);
         $loginAttempt->setIpDetails($this->fetchIpDetails($ipAddress));
         $loginAttempt->setSuccessful(true);
         $loginAttempt->setTimestamp(new \DateTime());
         $loginAttempt->setUniqueId($this->generateUniqueId());
 
+        // Calculate the similarity score
+        if ($ipAddress == '::1' || $ipAddress == '127.0.0.1') {
+            $loginAttempt->setVerified(true);
+            $similarityScore = 1;
+        } else {
+            $similarityScore = $this->calculateSimilarityScore($loginAttempt);
+        }
+        $loginAttempt->setSimilarityScore($similarityScore);
+
         // Check if it is suspicious first
-        if ($this->isSuspiciousAttempt($loginAttempt)) {
+        if ($this->isSuspiciousAttempt($similarityScore)) {
             $loginAttempt->setVerified(false);
             try {
                 $this->sendApprovalEmail($loginAttempt);
@@ -55,7 +69,15 @@ final class LoginAttemptListener
                 // TODO : Handle exeption
             }
             // Prevent automatic login
-            $this->security->logout(false);
+//            $this->security->logout(false);
+            $newData = [
+                'status' => 'error',
+                'message' => 'Your login attempt is under verification. Please check your email for approval.'
+            ]; // still returns 200, cant seem to override
+
+            $event->setData($newData);
+
+            $event->stopPropagation();
         } else {
             $loginAttempt->setVerified(true);
         }
@@ -64,9 +86,14 @@ final class LoginAttemptListener
         $this->entityManager->flush();
     }
 
+
     #[AsEventListener(event: 'Symfony\Component\Security\Http\Event\LoginFailureEvent')]
     public function onLoginFailure(LoginFailureEvent $event): void
     {
+        if ($event->getPassport() === null) {
+            return; // Check if the passport is null, otherwise frontend has error when refreshing token
+        }
+
         if ($event->getPassport()->getUser() === null) {
             return;
         }
@@ -103,21 +130,9 @@ final class LoginAttemptListener
         return json_decode($response, true);
     }
 
-    private function isSuspiciousAttempt(LoginAttempt $loginAttempt) : bool {
-        $user = $loginAttempt->getUser();
-        $previousAttempts = $user->getLoginAttempts();
-
-        $threshold = 0.7; // simialarity threshold
-        $similarityScore = 0;
-
-        foreach ($previousAttempts as $attempt) {
-            if ($attempt->getIpAddress() == '::1' || $attempt->getIpAddress() == '127.0.0.1') {
-                continue;
-            }
-            $similarityScore = max($similarityScore, $this->calculateSimilarity($loginAttempt, $attempt));
-        }
-
-        return $similarityScore < $threshold;
+    private function isSuspiciousAttempt(float $similarityScore) : bool {
+        $threshold = 0.7; // similarity threshold
+        return $similarityScore < $threshold; // If the similarity score is less than threshold, it is suspicious
     }
 
     private function isProxyOrVpn(string $ipAddress): bool
@@ -157,6 +172,27 @@ final class LoginAttemptListener
         // Compare ISP
         if ($newDetails['org'] === $previousDetails['org']) {
             $score += 1;
+        }
+
+        return $score;
+    }
+
+    private function calculateSimilarityScore(LoginAttempt $newAttempt): float
+    {
+        $score = 0; // base
+        $totalWeight = 4; // Number of attrs to compare
+
+        $user = $newAttempt->getUser();
+        $previousAttempts = $user->getLoginAttempts();
+
+        foreach ($previousAttempts as $attempt) {
+            if ($attempt->getIpAddress() == '::1' || $attempt->getIpAddress() == '127.0.0.1') {
+                continue;
+            }
+            if (!$attempt->isVerified()) {
+                continue; // Don't compare with unverified attempts
+            }
+            $score = max($score, $this->calculateSimilarity($newAttempt, $attempt));
         }
 
         return $score / $totalWeight;
