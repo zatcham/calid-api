@@ -62,10 +62,17 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     #[ORM\OneToOne(mappedBy: 'user', cascade: ['persist', 'remove'])]
     private ?UserSettings $userSettings = null;
 
+    /**
+     * @var Collection<int, LoginAttempt>
+     */
+    #[ORM\OneToMany(targetEntity: LoginAttempt::class, mappedBy: 'user', orphanRemoval: true)]
+    private Collection $loginAttempts;
+
     public function __construct()
     {
         $this->sensors = new ArrayCollection();
         $this->sensorTags = new ArrayCollection();
+        $this->loginAttempts = new ArrayCollection();
     }
 
     public function getId(): ?int
@@ -269,6 +276,36 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
         }
 
         $this->userSettings = $userSettings;
+
+        return $this;
+    }
+
+    /**
+     * @return Collection<int, LoginAttempt>
+     */
+    public function getLoginAttempts(): Collection
+    {
+        return $this->loginAttempts;
+    }
+
+    public function addLoginAttempt(LoginAttempt $loginAttempt): static
+    {
+        if (!$this->loginAttempts->contains($loginAttempt)) {
+            $this->loginAttempts->add($loginAttempt);
+            $loginAttempt->setUser($this);
+        }
+
+        return $this;
+    }
+
+    public function removeLoginAttempt(LoginAttempt $loginAttempt): static
+    {
+        if ($this->loginAttempts->removeElement($loginAttempt)) {
+            // set the owning side to null (unless already changed)
+            if ($loginAttempt->getUser() === $this) {
+                $loginAttempt->setUser(null);
+            }
+        }
 
         return $this;
     }
