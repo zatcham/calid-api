@@ -33,6 +33,12 @@ class LoginAttempt
     #[ORM\Column]
     private ?bool $successful = null;
 
+    #[ORM\Column(type: Types::BOOLEAN, options: ["default" => false])]
+    private bool $verified = false;
+
+    #[ORM\Column(length: 255)]
+    private ?string $uniqueId = null;
+
     public function getId(): ?int
     {
         return $this->id;
@@ -106,6 +112,30 @@ class LoginAttempt
     public function setSuccessful(bool $successful): static
     {
         $this->successful = $successful;
+
+        return $this;
+    }
+
+    public function isVerified(): bool
+    {
+        return $this->verified;
+    }
+
+    public function setVerified(bool $verified): static
+    {
+        $this->verified = $verified;
+
+        return $this;
+    }
+
+    public function getUniqueId(): ?string
+    {
+        return $this->uniqueId;
+    }
+
+    public function setUniqueId(string $uniqueId): static
+    {
+        $this->uniqueId = $uniqueId;
 
         return $this;
     }
