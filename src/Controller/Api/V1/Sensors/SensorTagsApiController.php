@@ -1,7 +1,5 @@
 <?php
 
-declare(strict_types=1);
-
 namespace App\Controller\Api\V1\Sensors;
 
 use App\Entity\Sensor;
@@ -12,9 +10,17 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\Attribute\Route;
 
+/**
+ * API Controller for Sensor Tags. TODO : Complete
+ */
 class SensorTagsApiController extends AbstractController
 {
-    // Create a tag
+    /**
+     * Create a tag
+     * @param Request $request
+     * @param EntityManagerInterface $em
+     * @return JsonResponse
+     */
     #[Route('/api/v1/tags/create', name: 'api.tag-create', methods: ['POST'])]
     public function createTag(Request $request, EntityManagerInterface $em): JsonResponse {
         $data = json_decode($request->getContent(), true);
@@ -31,7 +37,12 @@ class SensorTagsApiController extends AbstractController
         return new JsonResponse(['message' => 'Tag created', 'tag' => $tag], 201);
     }
 
-    // Add a tag to a sensor
+    /**
+     * Add a tag to a sensor
+     * @param Request $request
+     * @param EntityManagerInterface $em
+     * @return JsonResponse
+     */
     #[Route('/api/v1/sensor/tags/add', name: 'api.sensor-tags-add', methods: ['POST'])]
     public function addTagToSensor(Request $request, EntityManagerInterface $em) : JsonResponse {
         $data = json_decode($request->getContent(), true);
@@ -59,7 +70,11 @@ class SensorTagsApiController extends AbstractController
         return new JsonResponse(['message' => 'Tag added to sensor', 'sensor' => $sensor], 200);
     }
 
-    // Get all tags that belong to a user
+    /**
+     * Get all tags that belong to a user
+     * @param Request $request
+     * @return JsonResponse
+     */
     #[Route('/api/v1/tags/list', name: 'api.tags-list', methods: ['GET'])]
     public function getUsersTags(Request $request) : JsonResponse {
         $user = $this->getUser();
@@ -83,9 +98,12 @@ class SensorTagsApiController extends AbstractController
 
     // Helper functions
 
-    // Generate an ID for the tag
+    /**
+     * Generate an ID for the tag
+     * @return string
+     */
     private function generateTagId(): string {
-        return uniqid('tag_', true);
+        return uniqid('tag_', true); // Why do i not use this more
     }
 
 }

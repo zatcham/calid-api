@@ -1,7 +1,5 @@
 <?php
 
-declare(strict_types=1);
-
 namespace App\Controller\Api\V1\User;
 
 use App\Entity\UserAddress;
@@ -12,8 +10,15 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
+/**
+ * API Controller handling user related requests from frontend
+ */
 class UserApiController extends AbstractController
 {
+    /**
+     * Get user's info
+     * @return Response
+     */
     #[Route('/api/v1/user/info', name: 'api.user-info')]
     public function getUserInfo(): Response
     {
@@ -32,6 +37,11 @@ class UserApiController extends AbstractController
         return new JsonResponse($userArray, 200);
     }
 
+    /**
+     * Get user's address
+     * @param Request $request
+     * @return JsonResponse
+     */
     #[Route('/api/v1/user/address', name: 'api.user-address', methods: ['GET'])]
     public function getAddress(Request $request): JsonResponse {
         $user = $this->getUser();
@@ -48,6 +58,12 @@ class UserApiController extends AbstractController
         return new JsonResponse($userAddressArray, 200);
     }
 
+    /**
+     * Set user's address
+     * @param Request $request
+     * @param EntityManagerInterface $em
+     * @return Response
+     */
     #[Route('/api/v1/user/address/set', name: 'api.user-address-set', methods: ['POST'])]
     public function setAddress(Request $request, EntityManagerInterface $em): Response {
         $user = $this->getUser();
@@ -76,6 +92,12 @@ class UserApiController extends AbstractController
         return new JsonResponse(['message' => 'Address set'], 200);
     }
 
+    /**
+     * Set user's info
+     * @param Request $request
+     * @param EntityManagerInterface $em
+     * @return JsonResponse
+     */
     #[Route('/api/v1/user/info/set', name: 'api.user-info-set', methods: ['POST'])]
     public function setUserInfo(Request $request, EntityManagerInterface $em) : JsonResponse {
         $user = $this->getUser();

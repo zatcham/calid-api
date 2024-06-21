@@ -17,6 +17,11 @@ class SensorProvider implements UserProviderInterface
         $this->em = $em;
     }
 
+    /**
+     * Get sensor by unique ID
+     * @param string $identifier
+     * @return UserInterface
+     */
     public function loadUserByIdentifier(string $identifier): UserInterface
     {
         $sensor = $this->em->getRepository(Sensor::class)->findOneBy(['unique_id' => $identifier]);
@@ -28,6 +33,11 @@ class SensorProvider implements UserProviderInterface
         return new SensorUser($sensor);
     }
 
+    /**
+     * Refreshes sensor user
+     * @param UserInterface $user
+     * @return UserInterface
+     */
     public function refreshUser(UserInterface $user): UserInterface
     {
         if (!$user instanceof SensorUser) {
@@ -37,6 +47,11 @@ class SensorProvider implements UserProviderInterface
         return $this->loadUserByIdentifier($user->getUsername());
     }
 
+    /**
+     * Checks if class is supported
+     * @param string $class
+     * @return bool
+     */
     public function supportsClass(string $class): bool
     {
         return SensorUser::class === $class;

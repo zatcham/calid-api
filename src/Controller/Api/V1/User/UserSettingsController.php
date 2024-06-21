@@ -11,8 +11,15 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
+/**
+ * API Controller to handle User Settings
+ */
 class UserSettingsController extends AbstractController
 {
+    /**
+     * Get user's settings
+     * @return Response
+     */
     #[Route('/api/v1/user/settings', name: 'api.user.settings', methods: ['GET'])]
     public function getUserSettings(): Response
     {
@@ -30,6 +37,12 @@ class UserSettingsController extends AbstractController
         return new JsonResponse($data, 200);
     }
 
+    /**
+     * Update user's settings
+     * @param Request $request
+     * @param EntityManagerInterface $em
+     * @return Response
+     */
     #[Route('/api/v1/user/settings', name: 'api.user.settings.update', methods: ['POST'])]
     public function setUserSettings(Request $request, EntityManagerInterface $em) : Response {
         $user = $this->getUser();

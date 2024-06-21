@@ -10,6 +10,7 @@ class UniqueIdGenerator extends AbstractIdGenerator
 
     /**
      * @inheritDoc
+     * @throws \Exception
      */
     public function generateId(EntityManagerInterface $em, ?object $entity): mixed
     {

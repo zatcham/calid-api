@@ -4,6 +4,10 @@ namespace App\Security;
 use App\Entity\Sensor;
 use Symfony\Component\Security\Core\User\UserInterface;
 
+
+/**
+ * False user entity used for authenticating sensors on the API
+ */
 class SensorUser implements UserInterface
 {
     private Sensor $sensor;

@@ -7,6 +7,7 @@ namespace App\Controller\Api\V1\Sensors;
 use App\Entity\Sensor;
 use App\Service\InfluxDBService;
 use Doctrine\ORM\EntityManagerInterface;
+use Random\RandomException;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -14,6 +15,11 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Serializer\SerializerInterface;
 
+/**
+ * API controller for managing sensors from frontend
+ *
+ * TODO : Rename to more apt name
+ */
 class SensorsApiController extends AbstractController
 {
 
@@ -21,7 +27,10 @@ class SensorsApiController extends AbstractController
     {
     }
 
-    // List all sensors that belong to the current user
+    /**
+     * List all sensors that belong to the current user
+     * @return Response
+     */
     #[Route('/api/v1/sensors/list', name: 'api.sensors-list', methods: ['GET'])]
     public function listAllSensors(): Response
     {
@@ -41,7 +50,14 @@ class SensorsApiController extends AbstractController
 
     }
 
-    // Create a new sensor for the current user
+    /**
+     * Create a new sensor for the current user
+     * @param EntityManagerInterface $em
+     * @param Request $request
+     * @param SerializerInterface $serializer
+     * @return Response
+     * @throws RandomException
+     */
     #[Route('/api/v1/sensor/new', name: 'api.sensor-new', methods: ['POST'])]
     public function newSensor(EntityManagerInterface $em, Request $request, SerializerInterface $serializer): Response {
         $data = json_decode($request->getContent(), true);
@@ -60,7 +76,12 @@ class SensorsApiController extends AbstractController
         return new JsonResponse(['message' => 'Sensor created', 'sensor' => $sensorJson], 201);
     }
 
-    // Delete a specific sensor by unique ID
+    /**
+     * Delete a specific sensor by unique ID
+     * @param EntityManagerInterface $em
+     * @param string $unique_id
+     * @return Response
+     */
     #[Route('/api/v1/sensor/delete/{unique_id}', name: 'api.sensor-delete', methods: ['DELETE'])]
     public function deleteSensor(EntityManagerInterface $em, string $unique_id): Response
     {
@@ -87,7 +108,12 @@ class SensorsApiController extends AbstractController
         return new JsonResponse(['message' => 'Deleted'], Response::HTTP_OK);
     }
 
-    // Get specific sensor by unique ID
+    /**
+     * Get specific sensor by unique ID
+     * @param EntityManagerInterface $em
+     * @param string $unique_id
+     * @return Response
+     */
     #[Route('/api/v1/sensor/{unique_id}', name: 'api.sensor-get', methods: ['GET'])]
     public function getSensorByUniqueId(EntityManagerInterface $em, string $unique_id): Response
     {
@@ -108,7 +134,13 @@ class SensorsApiController extends AbstractController
         return new JsonResponse($sensorJson, Response::HTTP_OK);
     }
 
-    // Edit specfic sensor by unique ID (form only - so no status change etc)
+    /**
+     * Edit specfic sensor by unique ID (form only - so no status change etc)
+     * @param Request $request
+     * @param EntityManagerInterface $em
+     * @param string $unique_id
+     * @return Response
+     */
     #[Route('/api/v1/sensor/update/{unique_id}', name: 'api.sensor-update', methods: ['POST'])]
     public function editSensor(Request $request, EntityManagerInterface $em, string $unique_id): Response {
         $user = $this->getUser();
@@ -137,6 +169,12 @@ class SensorsApiController extends AbstractController
         return new JsonResponse(['message' => 'Sensor updated'], Response::HTTP_OK);
     }
 
+    /**
+     * Get last seen time of a sensor
+     * @param string $unique_id
+     * @param EntityManagerInterface $em
+     * @return JsonResponse
+     */
     #[Route('/api/v1/sensor/last-seen/{unique_id}', name: 'api.sensor-last-seen', methods: ['GET'])]
     public function getLastSeen(string $unique_id, EntityManagerInterface $em): JsonResponse {
         // Check if logged in, unique ID is valid, sensor exists and belongs to user
@@ -156,7 +194,13 @@ class SensorsApiController extends AbstractController
         return new JsonResponse(['last_seen' => $this->getLastSeenFromInflux($unique_id), 'sensor' => $unique_id]);
     }
 
-    // Update status of a sensor (empty body POST, vars sent in URL)
+    /**
+     * Update status of a sensor (empty body POST, vars sent in URL)
+     * @param string $unique_id
+     * @param string $status
+     * @param EntityManagerInterface $em
+     * @return JsonResponse
+     */
     #[Route('/api/v1/sensor/status/{unique_id}/{status}', name: 'api.sensor-status', methods: ['POST'])]
     public function updateSensorStatus(string $unique_id, string $status, EntityManagerInterface $em) : JsonResponse {
         $sensor = $em->getRepository(Sensor::class)->findOneBy(['unique_id' => $unique_id]); // Get sensor
@@ -183,9 +227,25 @@ class SensorsApiController extends AbstractController
         return new JsonResponse(['message' => 'Sensor status updated', 'sensor' => $unique_id, 'status' => $status], Response::HTTP_OK);
     }
 
+//    #[Route('/api/v1/sensor/generate-api-key/{unique_id}', name: 'api.sensor.generate-api-key', methods: ['POST'])]
+
+    /**
+     * TODO : Implement
+     * @return Response
+     */
+    #[Route('/data/')]
+    public function generateApiKey() : Response {
+//        $user = $this->getUser();
+//        $sensorKey =
+        return new JsonResponse(['message' => 'Not implemented'], Response::HTTP_NOT_IMPLEMENTED);
+    }
 
     // Helper functions for this controller
-    // Get the last seen time of a sensor from InfluxDB
+    /**
+     * Get the last seen time of a sensor from InfluxDB
+     * @param string $unique_id
+     * @return String
+     */
     private function getLastSeenFromInflux(string $unique_id) : String {
         try {
             $query = sprintf(
@@ -210,7 +270,11 @@ class SensorsApiController extends AbstractController
         }
     }
 
-    // Generate a pseudo-random sensor ID for new sensors
+    /**
+     * Generate a pseudo-random sensor ID for new sensors
+     * @return String
+     * @throws \Random\RandomException
+     */
     private function generateSensorId() : String {
         $characters = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
         $length = 12;
@@ -222,7 +286,11 @@ class SensorsApiController extends AbstractController
         return $randomId;
     }
 
-    // Convert a Sensor entity to an array for API response
+    /**
+     * Convert a Sensor entity to an array for API response
+     * @param Sensor $sensor
+     * @return array
+     */
     private function sensorToArray(Sensor $sensor) : array {
         $newArray = array();
         $newArray['id'] = $sensor->getId();
