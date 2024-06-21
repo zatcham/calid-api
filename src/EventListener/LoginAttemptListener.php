@@ -6,14 +6,15 @@ use App\Entity\LoginAttempt;
 use App\Entity\User;
 use Doctrine\ORM\EntityManagerInterface;
 use Lexik\Bundle\JWTAuthenticationBundle\Event\AuthenticationSuccessEvent;
+use Random\RandomException;
 use Symfony\Bundle\SecurityBundle\Security;
+use Psr\Log\LoggerInterface as Logger;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 use Symfony\Component\Mailer\MailerInterface;
 use Symfony\Component\Mime\Email;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Security\Http\Event\LoginFailureEvent;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
-use Symfony\Component\Security\Http\Event\InteractiveLoginEvent;
 
 final class LoginAttemptListener
 {
@@ -22,15 +23,21 @@ final class LoginAttemptListener
     private MailerInterface $mailer;
     private Security $security;
     private UrlGeneratorInterface $urlGenerator;
+    private Logger $logger;
 
-
-    public function __construct(EntityManagerInterface $entityManager, MailerInterface $mailer, Security $security, UrlGeneratorInterface $urlGenerator) {
+    public function __construct(EntityManagerInterface $entityManager, MailerInterface $mailer, Security $security, UrlGeneratorInterface $urlGenerator, Logger $logger) {
         $this->entityManager = $entityManager;
         $this->mailer = $mailer;
         $this->security = $security;
         $this->urlGenerator = $urlGenerator;
+        $this->logger = $logger;
     }
 
+    /**
+     * Listen to login success event from Lexik JWT
+     * @param AuthenticationSuccessEvent $event
+     * @throws RandomException
+     */
     #[AsEventListener(event: 'lexik_jwt_authentication.on_authentication_success')]
     public function onLexikJwtAuthenticationOnAuthenticationSuccess(AuthenticationSuccessEvent $event): void
     {
@@ -41,6 +48,8 @@ final class LoginAttemptListener
 
         $userAgent = $_SERVER['HTTP_USER_AGENT'];
         $ipAddress = $_SERVER['REMOTE_ADDR'];
+        $ipAddress = '82.5.71.48';
+        $userAgent = 'nigger';
 
         $loginAttempt = new LoginAttempt();
         $loginAttempt->setUserAgent($userAgent);
@@ -63,6 +72,7 @@ final class LoginAttemptListener
         // Check if it is suspicious first
         if ($this->isSuspiciousAttempt($similarityScore)) {
             $loginAttempt->setVerified(false);
+            $this->logger->debug('Suspicious login attempt, sending user approval email.');
             try {
                 $this->sendApprovalEmail($loginAttempt);
             } catch (TransportExceptionInterface $e) {
@@ -87,6 +97,11 @@ final class LoginAttemptListener
     }
 
 
+    /**
+     * Listen to login failure event from Symfony
+     * @param LoginFailureEvent $event
+     * @throws RandomException
+     */
     #[AsEventListener(event: 'Symfony\Component\Security\Http\Event\LoginFailureEvent')]
     public function onLoginFailure(LoginFailureEvent $event): void
     {
@@ -116,6 +131,11 @@ final class LoginAttemptListener
         $this->entityManager->flush();
     }
 
+    /**
+     * Fetch IP details using ipinfo.io API
+     * @param string $ipAddress
+     * @return array
+     */
     private function fetchIpDetails(string $ipAddress): array
     {
         if ($ipAddress === ':1' || $ipAddress === '127.0.0.1' || $ipAddress === '::1') {
@@ -130,23 +150,39 @@ final class LoginAttemptListener
         return json_decode($response, true);
     }
 
+    /**
+     * Check if the login attempt is suspicious based on threshold and similarity score
+     * @param float $similarityScore
+     * @return bool
+     */
     private function isSuspiciousAttempt(float $similarityScore) : bool {
         $threshold = 0.7; // similarity threshold
         return $similarityScore < $threshold; // If the similarity score is less than threshold, it is suspicious
     }
 
+    /**
+     * TODO : Not yet implemented
+     * @param string $ipAddress
+     * @return bool
+     */
     private function isProxyOrVpn(string $ipAddress): bool
     {
         return false; // Placeholder
     }
 
+    /**
+     * Calculate similarity score between new attempt and a previous attempt
+     * @param LoginAttempt $newAttempt
+     * @param LoginAttempt $previousAttempt
+     * @return float
+     */
     private function calculateSimilarity(LoginAttempt $newAttempt, LoginAttempt $previousAttempt): float
     {
         $score = 0; // base
         $totalWeight = 4; // Number of attrs to compare
 
-        // Compare UAs
-        if ($newAttempt->getUserAgent() === $previousAttempt->getUserAgent()) {
+        // Compare UAs using similarity function (levenstein formula)
+        if ($this->isSimilarUserAgent($newAttempt->getUserAgent(), $previousAttempt->getUserAgent())) {
             $score += 1;
         }
 
@@ -174,9 +210,20 @@ final class LoginAttemptListener
             $score += 1;
         }
 
+        // Compare distance using Haversine
+        $distance = $this->calculateHaversineDistance($newDetails['loc'], $previousDetails['loc']);
+        if ($distance < 50) { // threshold distance in kilometers
+            $score += 1;
+        }
+
         return $score;
     }
 
+    /**
+     * Calculates total similarity score between new attempt and previous attempts
+     * @param LoginAttempt $newAttempt
+     * @return float
+     */
     private function calculateSimilarityScore(LoginAttempt $newAttempt): float
     {
         $score = 0; // base
@@ -199,6 +246,79 @@ final class LoginAttemptListener
     }
 
     /**
+     * Check if user agent strings are similar using Levendstein distance function
+     * @param string $userAgent1
+     * @param string $userAgent2
+     * @return bool
+     */
+    private function isSimilarUserAgent(string $userAgent1, string $userAgent2): bool
+    {
+        return $this->calculateLevenshteinDistance($userAgent1, $userAgent2) < 20; // TODO : Change threshold after testing
+    }
+
+    /**
+     * Calculate Levenshtein distance between two strings
+     * @param string $str1
+     * @param string $str2
+     * @return int
+     */
+    private function calculateLevenshteinDistance(string $str1, string $str2): int
+    {
+        $len1 = strlen($str1);
+        $len2 = strlen($str2);
+
+        // matrix for levenstein
+        $matrix = [];
+        // initalise matrix
+        for ($i = 0; $i <= $len1; $i++) {
+            $matrix[$i][0] = $i;
+        }
+        for ($j = 0; $j <= $len2; $j++) {
+            $matrix[0][$j] = $j;
+        }
+
+        // Fill matrix
+        for ($i = 1; $i <= $len1; $i++) {
+            for ($j = 1; $j <= $len2; $j++) {
+                $cost = ($str1[$i - 1] === $str2[$j - 1]) ? 0 : 1;
+
+                $matrix[$i][$j] = min(
+                    $matrix[$i - 1][$j] + 1,          // deletion
+                    $matrix[$i][$j - 1] + 1,          // insertion
+                    $matrix[$i - 1][$j - 1] + $cost   // substitution
+                );
+            }
+        }
+//        $this->logger->debug('Levenshtein distance: ' . $matrix[$len1][$len2] . ' for ' . $str1 . ' and ' . $str2);
+        return $matrix[$len1][$len2];
+    }
+
+    /**
+     * Calculate Haversine distance between two locations
+     * @param string $loc1
+     * @param string $loc2
+     * @return float
+     */
+    private function calculateHaversineDistance(string $loc1, string $loc2): float
+    {
+        list($lat1, $lon1) = explode(',', $loc1); // Get lat longs from strings
+        list($lat2, $lon2) = explode(',', $loc2);
+
+        $earthRadius = 6371; // radius of earth in km
+
+        $dLat = deg2rad($lat2 - $lat1);
+        $dLon = deg2rad($lon2 - $lon1);
+
+        $a = sin($dLat / 2) * sin($dLat / 2) + cos(deg2rad($lat1)) * cos(deg2rad($lat2)) * sin($dLon / 2) * sin($dLon / 2);
+        $c = 2 * atan2(sqrt($a), sqrt(1 - $a));
+
+//        $this->logger->alert('Haversine distance: ' . $earthRadius * $c . ' for ' . $loc1 . ' and ' . $loc2);
+        return $earthRadius * $c; // return distance between the 2 points in km
+    }
+
+    /**
+     * Send user an email to approve the login attempt
+     * @param LoginAttempt $loginAttempt
      * @throws TransportExceptionInterface
      */
     private function sendApprovalEmail(LoginAttempt $loginAttempt): void
@@ -217,7 +337,11 @@ final class LoginAttemptListener
         $this->mailer->send($email);
     }
 
-    // Generate unqiue ID for link
+    /**
+     * Generate a unique id for the login attempt URL
+     * @return String
+     * @throws \Random\RandomException
+     */
     private function generateUniqueId() : String {
         $characters = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
         $length = 12;
