@@ -4,15 +4,23 @@ declare(strict_types=1);
 
 namespace App\Controller\Api\V1\Sensors;
 
+use App\Entity\User;
 use App\Repository\SensorRepository;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
+/**
+ * API Controller for sensor statistics
+ */
 class SensorStatsController extends AbstractController
 {
-    // Get all stats for dashboard
+    /**
+     * Get all stats for dashboard
+     * @param SensorRepository $sensorRepository
+     * @return Response
+     */
     #[Route('/api/v1/sensors/stats')]
     public function getAllStats(SensorRepository $sensorRepository): Response
     {
@@ -24,22 +32,44 @@ class SensorStatsController extends AbstractController
         return new JsonResponse($response, 200);
     }
 
-    // Get amount of sensors belonging to user
-    private function getSensorCount($user): int {
+    /**
+     * Get amount of sensors belonging to user
+     * @param User $user
+     * @return int
+     */
+    private function getSensorCount(User $user): int {
         $sensors = $user->getSensors();
         return count($sensors);
     }
 
-    private function getOnlineSensorCount($user, SensorRepository $sensorRepository): int {
+    /**
+     * Get amount of online sensors belonging to user
+     * @param User $user
+     * @param SensorRepository $sensorRepository
+     * @return int
+     */
+    private function getOnlineSensorCount(User $user, SensorRepository $sensorRepository): int {
         $userId = $user->getId();
         return $sensorRepository->countOnlineSensorsForUser($userId);
     }
 
-    private function getAlertSensorCount($user, SensorRepository $sensorRepository): int {
+    /**
+     * Get amount of sensors with alerts belonging to user
+     * @param User $user
+     * @param SensorRepository $sensorRepository
+     * @return int
+     */
+    private function getAlertSensorCount(User $user, SensorRepository $sensorRepository): int {
         $userId = $user->getId();
         return $sensorRepository->countAlertSensorsForUser($userId);
     }
 
+    /**
+     * Get amount of offline sensors belonging to user
+     * @param $user
+     * @param SensorRepository $sensorRepository
+     * @return int
+     */
     private function getOfflineSensorCount($user, SensorRepository $sensorRepository): int {
         $userId = $user->getId();
         return $sensorRepository->countOfflineSensorsForUser($userId);

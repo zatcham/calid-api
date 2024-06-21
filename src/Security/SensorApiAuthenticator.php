@@ -25,11 +25,21 @@ class SensorApiAuthenticator extends AbstractAuthenticator
         $this->em = $em;
     }
 
+    /**
+     * Check if the request has the necessary headers
+     * @param Request $request
+     * @return bool
+     */
     public function supports(Request $request): bool
     {
         return $request->headers->has('X-Sensor-Api-Key');
     }
 
+    /**
+     * Authenticate the request for the sensor API
+     * @param Request $request
+     * @return SelfValidatingPassport
+     */
     public function authenticate(Request $request): SelfValidatingPassport
     {
         $apiKey = $request->headers->get('X-Sensor-Api-Key');
@@ -58,11 +68,24 @@ class SensorApiAuthenticator extends AbstractAuthenticator
         }));
     }
 
+    /**
+     * Called when authentication is successful, but not needed for this authenticator
+     * @param Request $request
+     * @param TokenInterface $token
+     * @param string $firewallName
+     * @return Response|null
+     */
     public function onAuthenticationSuccess(Request $request, TokenInterface $token, string $firewallName): ?Response
     {
         return null; // Shouldn't need anything special if it succeeds
     }
 
+    /**
+     * Called when authentication fails
+     * @param Request $request
+     * @param AuthenticationException $exception
+     * @return JsonResponse
+     */
     public function onAuthenticationFailure(Request $request, AuthenticationException $exception): JsonResponse
     {
         $data = [

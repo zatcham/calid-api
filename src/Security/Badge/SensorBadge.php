@@ -7,11 +7,17 @@ class SensorBadge implements BadgeInterface
 {
     private bool $resolved = false;
 
+    /**
+     * @return void
+     */
     public function markResolved(): void
     {
         $this->resolved = true;
     }
 
+    /**
+     * @return bool
+     */
     public function isResolved(): bool
     {
         return $this->resolved;

@@ -1,7 +1,5 @@
 <?php
 
-declare(strict_types=1);
-
 namespace App\Controller;
 
 use App\Entity\LoginAttempt;
@@ -10,8 +8,17 @@ use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
+/**
+ * Handles the login approval process for suspicious login attempts.
+ */
 class LoginApprovalController extends AbstractController
 {
+    /**
+     * Approves a login attempt.
+     * @param string $id
+     * @param EntityManagerInterface $entityManager
+     * @return Response
+     */
     #[Route('/login/approval/{id}', name: 'login_approval')]
     public function approve(string $id, EntityManagerInterface $entityManager): Response
     {

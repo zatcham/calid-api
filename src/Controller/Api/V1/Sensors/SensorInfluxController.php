@@ -9,17 +9,30 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\Annotation\Route;
 
+/**
+ * Handles read/write operations between API and InfluxDB for sensor data
+ */
 class SensorInfluxController extends AbstractController
 {
     private InfluxDBService $influxDBService;
     private LoggerInterface $logger;
 
+    /**
+     * SensorInfluxController constructor.
+     * @param InfluxDBService $influxDBService
+     * @param LoggerInterface $logger
+     */
     public function __construct(InfluxDBService $influxDBService, LoggerInterface $logger)
     {
         $this->influxDBService = $influxDBService;
         $this->logger = $logger;
     }
 
+    /**
+     * Write sensor data to InfluxDB
+     * @param Request $request
+     * @return JsonResponse
+     */
     #[Route('/sensor/data/write', name: 'api.sensor.data-write', methods: ['POST'])]
     public function writeData(Request $request): JsonResponse
     {
@@ -59,7 +72,12 @@ class SensorInfluxController extends AbstractController
         }
     }
 
-    // Get sensor data from Influx based on user selection
+
+    /**
+     * Get sensor data based on user selection
+     * @param Request $request
+     * @return JsonResponse
+     */
     #[Route('/api/v1/sensor/data/', name: 'api.sensor.data-query', methods: ['GET', 'OPTIONS'])]
     public function querySensorData(Request $request): JsonResponse
     {
@@ -106,7 +124,11 @@ class SensorInfluxController extends AbstractController
         }
     }
 
-    // Process the response from InfluxDB to a more readable format
+    /**
+     * Process the response from InfluxDB (FluxTables) into a more readable format
+     * @param $tables
+     * @return array
+     */
     private function processSensorDataResponse($tables): array
     {
         $processedData = [];

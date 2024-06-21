@@ -1,11 +1,12 @@
 <?php
 // src/DataFixtures/InfluxDBDataFixture.php
+// Run this : php bin/console doctrine:fixtures:load --append
 
 namespace App\DataFixtures;
 
 use Doctrine\Bundle\FixturesBundle\Fixture;
 use Doctrine\Persistence\ObjectManager;
-use App\Service\InfluxDBService; // Import your InfluxDB service
+use App\Service\InfluxDBService;
 
 class SensorDataFixtures extends Fixture
 {
@@ -16,12 +17,19 @@ class SensorDataFixtures extends Fixture
         $this->influxDBService = $influxDBService;
     }
 
+
+    /**
+     * Load data fixtures with the passed ObjectManager
+     * @param ObjectManager $manager
+     * @return void
+     * @throws \Random\RandomException
+     */
     public function load(ObjectManager $manager)
     {
         $iterator = 10; // Number of data points to add
-        $sensorIds = ['sensor-1234', 'yYHbMhXfidw6'];
+        $sensorIds = ['sensor-1234', 'yYHbMhXfidw6']; // Add sensor IDs to this array
         $now = new \DateTime();
-        $past24Hours = new \DateTime('-24 hours');
+        $past24Hours = new \DateTime('-24 hours'); // Best way i could think of to generate random timestamps in past 24h
         for ($i = 0; $i < $iterator; $i++) {
 
             $rand = mt_rand($past24Hours->getTimestamp(), $now->getTimestamp());

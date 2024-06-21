@@ -15,6 +15,14 @@ class InfluxDBService
     private string $bucket;
     private string $org;
 
+    /**
+     * InfluxDBService constructor.
+     * @param ClientInterface $httpClient
+     * @param string $url
+     * @param string $token
+     * @param string $bucket
+     * @param string $org
+     */
     public function __construct(ClientInterface $httpClient, string $url, string $token, string $bucket, string $org)
     { // Service variables are set in services.yaml from env
         $options = [
@@ -31,6 +39,12 @@ class InfluxDBService
         $this->org = $org;
     }
 
+    /**
+     * Write data to InfluxDB using the InfluxDB2 PHP client
+     * @param array $data
+     * @return void
+     * @throws \Exception
+     */
     public function writeData(array $data): void
     {
         $writeApi = $this->client->createWriteApi();
@@ -62,6 +76,11 @@ class InfluxDBService
         $writeApi->write($points, 'ns', $this->bucket, $this->org);
     }
 
+    /**
+     * Query data from InfluxDB using the InfluxDB2 PHP client
+     * @param string $query
+     * @return array
+     */
     public function queryData(string $query): array
     {
         $queryApi = $this->client->createQueryApi();
