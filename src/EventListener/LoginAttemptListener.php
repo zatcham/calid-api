@@ -21,14 +21,12 @@ final class LoginAttemptListener
 
     private EntityManagerInterface $entityManager;
     private MailerInterface $mailer;
-    private Security $security;
     private UrlGeneratorInterface $urlGenerator;
     private Logger $logger;
 
-    public function __construct(EntityManagerInterface $entityManager, MailerInterface $mailer, Security $security, UrlGeneratorInterface $urlGenerator, Logger $logger) {
+    public function __construct(EntityManagerInterface $entityManager, MailerInterface $mailer, UrlGeneratorInterface $urlGenerator, Logger $logger) {
         $this->entityManager = $entityManager;
         $this->mailer = $mailer;
-        $this->security = $security;
         $this->urlGenerator = $urlGenerator;
         $this->logger = $logger;
     }
@@ -46,10 +44,8 @@ final class LoginAttemptListener
             return;
         }
 
-        $userAgent = $_SERVER['HTTP_USER_AGENT'];
-        $ipAddress = $_SERVER['REMOTE_ADDR'];
-        $ipAddress = '82.5.71.48';
-        $userAgent = 'nigger';
+        $userAgent = $_SERVER['HTTP_USER_AGENT'] ?? 'unknown';
+        $ipAddress = $_SERVER['REMOTE_ADDR'] ?? 'unknown';
 
         $loginAttempt = new LoginAttempt();
         $loginAttempt->setUserAgent($userAgent);
@@ -60,33 +56,30 @@ final class LoginAttemptListener
         $loginAttempt->setTimestamp(new \DateTime());
         $loginAttempt->setUniqueId($this->generateUniqueId());
 
-        // Calculate the similarity score
-        if ($ipAddress == '::1' || $ipAddress == '127.0.0.1') {
-            $loginAttempt->setVerified(true);
-            $similarityScore = 1;
-        } else {
-            $similarityScore = $this->calculateSimilarityScore($loginAttempt);
-        }
+        $similarityScore = $this->calculateSimilarityScore($loginAttempt);
         $loginAttempt->setSimilarityScore($similarityScore);
 
-        // Check if it is suspicious first
         if ($this->isSuspiciousAttempt($similarityScore)) {
             $loginAttempt->setVerified(false);
             $this->logger->debug('Suspicious login attempt, sending user approval email.');
             try {
                 $this->sendApprovalEmail($loginAttempt);
             } catch (TransportExceptionInterface $e) {
-                // TODO : Handle exeption
+                $newData = [
+                    'status' => 'error',
+                    'message' => 'Failed to send approval email. Please try again later.'
+                ];
+                $this->logger->error('Failed to send approval email: ' . $e->getMessage());
+                $event->setData($newData);
+                $event->stopPropagation();
             }
-            // Prevent automatic login
-//            $this->security->logout(false);
-            $newData = [
+
+            $newData = [ // Prevents auto login
                 'status' => 'error',
                 'message' => 'Your login attempt is under verification. Please check your email for approval.'
             ]; // still returns 200, cant seem to override
 
             $event->setData($newData);
-
             $event->stopPropagation();
         } else {
             $loginAttempt->setVerified(true);
@@ -105,27 +98,34 @@ final class LoginAttemptListener
     #[AsEventListener(event: 'Symfony\Component\Security\Http\Event\LoginFailureEvent')]
     public function onLoginFailure(LoginFailureEvent $event): void
     {
-        if ($event->getPassport() === null) {
+        if ($event->getPassport() === null || $event->getPassport()->getUser() === null) {
             return; // Check if the passport is null, otherwise frontend has error when refreshing token
         }
 
-        if ($event->getPassport()->getUser() === null) {
-            return;
-        }
-
-        $userAgent = $_SERVER['HTTP_USER_AGENT'];
-        $ipAddress = $_SERVER['REMOTE_ADDR'];
+        $userAgent = $_SERVER['HTTP_USER_AGENT'] ?? 'unknown';
+        $ipAddress = $_SERVER['REMOTE_ADDR'] ?? 'unknown';
 
         $loginAttempt = new LoginAttempt();
         $loginAttempt->setUserAgent($userAgent);
         $loginAttempt->setIpAddress($ipAddress);
-        $loginAttempt->setUser($event->getPassport()->getUser()); // Shows as incorrect parameter but works fine, TODO: Handle invalid email as currently returns uncaught exep
+        $loginAttempt->setUser($event->getPassport()->getUser());
         $loginAttempt->setIpDetails($this->fetchIpDetails($ipAddress));
         $loginAttempt->setSuccessful(false);
         $loginAttempt->setTimestamp(new \DateTime());
         $loginAttempt->setUniqueId($this->generateUniqueId());
 
-        // TODO : check suspicious on faliure too to notify user
+        $similarityScore = $this->calculateSimilarityScore($loginAttempt);
+        $loginAttempt->setSimilarityScore($similarityScore);
+
+        if ($this->isSuspiciousAttempt($similarityScore)) {
+            $loginAttempt->setVerified(false);
+            $this->logger->debug('Suspicious login attempt on failure, sending user notification email.');
+            try {
+                $this->sendFailureNotificationEmail($loginAttempt);
+            } catch (TransportExceptionInterface $e) {
+                $this->logger->error('Failed to send notification email: ' . $e->getMessage());
+            }
+        }
 
         $this->entityManager->persist($loginAttempt);
         $this->entityManager->flush();
@@ -138,10 +138,10 @@ final class LoginAttemptListener
      */
     private function fetchIpDetails(string $ipAddress): array
     {
-        if ($ipAddress === ':1' || $ipAddress === '127.0.0.1' || $ipAddress === '::1') {
+        if ($ipAddress === '::1' || $ipAddress === '127.0.0.1') {
             return ['location' => 'localhost'];
         }
-        if (empty($ipAddress)) {
+        if (empty($ipAddress) || $ipAddress === 'unknown') {
             return ['location' => 'unknown'];
         }
 
@@ -156,7 +156,7 @@ final class LoginAttemptListener
      * @return bool
      */
     private function isSuspiciousAttempt(float $similarityScore) : bool {
-        $threshold = 0.7; // similarity threshold
+        $threshold = 1.5; // similarity threshold
         return $similarityScore < $threshold; // If the similarity score is less than threshold, it is suspicious
     }
 
@@ -179,7 +179,7 @@ final class LoginAttemptListener
     private function calculateSimilarity(LoginAttempt $newAttempt, LoginAttempt $previousAttempt): float
     {
         $score = 0; // base
-        $totalWeight = 4; // Number of attrs to compare
+        $totalWeight = 6; // Number of attrs to compare
 
         // Compare UAs using similarity function (levenstein formula)
         if ($this->isSimilarUserAgent($newAttempt->getUserAgent(), $previousAttempt->getUserAgent())) {
@@ -194,6 +194,15 @@ final class LoginAttemptListener
         // Compare location details
         $newDetails = $newAttempt->getIpDetails();
         $previousDetails = $previousAttempt->getIpDetails();
+
+        // Check again whether it is Localhost
+        if ($newDetails['location'] == 'localhost') {
+            return 2.0;
+        }
+
+        if (!isset($newDetails['city']) || !isset($previousDetails['city'])) {
+            return 0.0;
+        }
 
         if ($newDetails['city'] === $previousDetails['city']) {
             $score += 0.5;
@@ -216,7 +225,7 @@ final class LoginAttemptListener
             $score += 1;
         }
 
-        return $score;
+        return $score / $totalWeight;
     }
 
     /**
@@ -227,7 +236,6 @@ final class LoginAttemptListener
     private function calculateSimilarityScore(LoginAttempt $newAttempt): float
     {
         $score = 0; // base
-        $totalWeight = 4; // Number of attrs to compare
 
         $user = $newAttempt->getUser();
         $previousAttempts = $user->getLoginAttempts();
@@ -236,13 +244,19 @@ final class LoginAttemptListener
             if ($attempt->getIpAddress() == '::1' || $attempt->getIpAddress() == '127.0.0.1') {
                 continue;
             }
-            if (!$attempt->isVerified()) {
-                continue; // Don't compare with unverified attempts
+            if (isset($attempt->getIpDetails()['location']) && $attempt->getIpDetails()['location'] == 'localhost') {
+                continue; // No need to check localhost IPs
+            }
+            if (!isset($attempt->getIpDetails()['city'])) {
+                continue; // Most likely an error if not set
+            }
+            if (!$attempt->isVerified() && !$attempt->isSuccessful()) {
+                continue; // Don't compare with unverified or unsuccesful attempts
             }
             $score = max($score, $this->calculateSimilarity($newAttempt, $attempt));
         }
 
-        return $score / $totalWeight;
+        return $score;
     }
 
     /**
@@ -333,6 +347,24 @@ final class LoginAttemptListener
             ->to($user->getEmail())
             ->subject('Approve Your Login Attempt')
             ->text("Please approve your login attempt by clicking the following link: $approvalUrl");
+
+        $this->mailer->send($email);
+    }
+
+    // TODO : Finish implementing this
+    private function sendFailureNotificationEmail(LoginAttempt $loginAttempt): void
+    {
+        $user = $loginAttempt->getUser();
+//        $notificationUrl = $this->urlGenerator->generate('login_notification', [
+//            'id' => $loginAttempt->getUniqueId()
+//        ], UrlGeneratorInterface::ABSOLUTE_URL);
+        $notificationUrl = $_ENV['VUE_APP_URL'] . '/account';
+
+        $email = (new Email())
+            ->from('calid@zm-it.co.uk')
+            ->to($user->getEmail())
+            ->subject('Failed Login Attempt Notification')
+            ->text("There was a failed login attempt on your account. Please check the details and notify us if it wasn't you: $notificationUrl");
 
         $this->mailer->send($email);
     }
