@@ -47,6 +47,7 @@ final class LoginAttemptListener
         $userAgent = $_SERVER['HTTP_USER_AGENT'] ?? 'unknown';
         $ipAddress = $_SERVER['REMOTE_ADDR'] ?? 'unknown';
 
+
         $loginAttempt = new LoginAttempt();
         $loginAttempt->setUserAgent($userAgent);
         $loginAttempt->setIpAddress($ipAddress);
@@ -202,6 +203,9 @@ final class LoginAttemptListener
 
         if (!isset($newDetails['city']) || !isset($previousDetails['city'])) {
             return 0.0;
+        }
+        if ($newDetails['location'] == 'localhost') {
+            return 2;
         }
 
         if ($newDetails['city'] === $previousDetails['city']) {
