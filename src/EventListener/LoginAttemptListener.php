@@ -244,8 +244,11 @@ final class LoginAttemptListener
             if ($attempt->getIpAddress() == '::1' || $attempt->getIpAddress() == '127.0.0.1') {
                 continue;
             }
-            if (!$attempt->isVerified()) {
-                continue; // Don't compare with unverified attempts
+            if (isset($attempt->getIpDetails()['location']) && $attempt->getIpDetails()['location'] == 'localhost') {
+                continue;
+            }
+            if (!$attempt->isVerified() && !$attempt->isSuccessful()) {
+                continue; // Don't compare with unverified or unsuccesful attempts
             }
             $score = max($score, $this->calculateSimilarity($newAttempt, $attempt));
         }
