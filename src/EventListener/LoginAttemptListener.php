@@ -199,6 +199,10 @@ final class LoginAttemptListener
         $newDetails = $newAttempt->getIpDetails();
         $previousDetails = $previousAttempt->getIpDetails();
 
+        if ($newDetails['location'] == 'localhost') {
+            return 2;
+        }
+
         if ($newDetails['city'] === $previousDetails['city']) {
             $score += 0.5;
         }
@@ -220,7 +224,7 @@ final class LoginAttemptListener
             $score += 1;
         }
 
-        return $score;
+        return $score; // TODO : Weighting
     }
 
     /**
