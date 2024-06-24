@@ -48,8 +48,6 @@ final class LoginAttemptListener
 
         $userAgent = $_SERVER['HTTP_USER_AGENT'];
         $ipAddress = $_SERVER['REMOTE_ADDR'];
-        $ipAddress = '82.5.71.48';
-        $userAgent = 'nigger';
 
         $loginAttempt = new LoginAttempt();
         $loginAttempt->setUserAgent($userAgent);
@@ -76,7 +74,13 @@ final class LoginAttemptListener
             try {
                 $this->sendApprovalEmail($loginAttempt);
             } catch (TransportExceptionInterface $e) {
-                // TODO : Handle exeption
+                $newData = [
+                    'status' => 'error',
+                    'message' => 'Failed to send approval email. Please try again later.'
+                ];
+                $this->logger->error('Failed to send approval email: ' . $e->getMessage());
+                $event->setData($newData);
+                $event->stopPropagation();
             }
             // Prevent automatic login
 //            $this->security->logout(false);
