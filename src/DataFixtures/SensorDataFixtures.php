@@ -44,14 +44,29 @@ class SensorDataFixtures extends Fixture
                         'unit' => 'celcius',
                     ],
                     'fields' => [
-                        'value' => random_int(100, 300)/10
+                        'value' => random_int(101, 301)/10
                     ],
                     'time' => $randomTimestamp->format('Y-m-d H:i:s') // Will be converted into Ns in the service
                 ]
             ];
-            echo("Writing data point: " . json_encode($pointData) . "\n");
+            $pointData2 = [
+                [
+                    'measurement' => 'sensorData',
+                    'tags' => [
+                        'sensor_id' => $sensorIds[array_rand($sensorIds)],
+                        'data_type' => 'humidity',
+                        'unit' => 'percent',
+                    ],
+                    'fields' => [
+                        'value' => random_int(501, 952) / 10
+                    ],
+                    'time' => $randomTimestamp->format('Y-m-d H:i:s') // Will be converted into Ns in the service
+                ]
+            ];
+            echo("Writing data points : " . json_encode($pointData) . "\n" . json_encode($pointData2) . "\n");
             try {
                 $this->influxDBService->writeData($pointData);
+                $this->influxDBService->writeData($pointData2);
             } catch (\Exception $e) {
                 echo("Failed to write data point: " . $e->getMessage() . "\n"); // Sometimes we get a column value conflict, TODO: Debug
             }
