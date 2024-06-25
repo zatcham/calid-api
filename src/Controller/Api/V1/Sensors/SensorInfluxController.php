@@ -85,7 +85,7 @@ class SensorInfluxController extends AbstractController
             $sensorIds = $request->query->all('sensorIds', []); // Array of sensor IDs
             $startDate = $request->query->get('startDate', '-7d'); // Default to the past 7 days if not provided
             $endDate = $request->query->get('endDate', 'now()'); // Default to current time if not provided
-            $dataTypes = $request->query->all('data_types', []); // Array of selected data types (e.g., temperature, humidity)
+            $dataTypes = $request->query->all('dataTypes', []); // Array of selected data types (e.g., temperature, humidity)
             // Check if the start/end date is empty, if so set defaults. This is needed as form submits those values even if not set
             if (empty($startDate)) {
                 $startTimestamp = '-7d'; // Default val
@@ -111,7 +111,12 @@ class SensorInfluxController extends AbstractController
                 );
 
                 if (!empty($dataTypes)) {
-                    $query .= sprintf(' |> filter(fn: (r) => r.data_type in %s)', json_encode($dataTypes));
+                    // prepare data types array for Flux query
+                    $fluxDataTypesArray = '[' . implode(',', array_map(function ($type) {
+                            return '"' . $type . '"';
+                        }, $dataTypes)) . ']';
+
+                    $query .= sprintf(' |> filter(fn: (r) => contains(value: r.data_type, set: %s))', $fluxDataTypesArray);
                 }
 
                 $sensorData = $this->influxDBService->queryData($query);
