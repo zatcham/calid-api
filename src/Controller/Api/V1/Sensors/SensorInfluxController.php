@@ -47,7 +47,6 @@ class SensorInfluxController extends AbstractController
                 return new JsonResponse(['status' => 'error', 'message' => 'Missing required fields'], 400);
             }
 
-
             // Prepare the data for InfluxDB
             $pointData = [
                 [
