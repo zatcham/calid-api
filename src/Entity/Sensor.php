@@ -47,6 +47,9 @@
         #[ORM\Column(length: 255, nullable: true)]
         private ?string $api_key = null;
 
+        #[ORM\Column(nullable: true)]
+        private ?bool $shownOnAverage = null;
+
         public function __construct()
         {
             $this->tags = new ArrayCollection();
@@ -181,6 +184,18 @@
 
         public function setApiKey(string $api_key): static {
             $this->api_key = $api_key;
+            return $this;
+        }
+
+        public function isShownOnAverage(): ?bool
+        {
+            return $this->shownOnAverage;
+        }
+
+        public function setShownOnAverage(?bool $shownOnAverage): static
+        {
+            $this->shownOnAverage = $shownOnAverage;
+
             return $this;
         }
     }

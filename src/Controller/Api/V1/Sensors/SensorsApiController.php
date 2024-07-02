@@ -227,6 +227,57 @@ class SensorsApiController extends AbstractController
         return new JsonResponse(['message' => 'Sensor status updated', 'sensor' => $unique_id, 'status' => $status], Response::HTTP_OK);
     }
 
+    /**
+     * @throws \Exception
+     */
+    #[Route('/api/v1/sensors/averages', name: 'api.sensor-averages', methods: ['GET'])]
+    public function getAllSensorAverages(InfluxDBService $DBService) : JsonResponse {
+        $user = $this->getUser();
+        if (!$user) {
+            return new JsonResponse(['message' => 'Not authorized'], Response::HTTP_UNAUTHORIZED);
+        }
+        $sensors = $user->getSensors();
+        $sensorIds = [];
+
+        foreach ($sensors as $sensor) {
+            if ($sensor->isShownOnAverage()) {
+                $sensorIds[] = $sensor->getUniqueId();
+            }
+        }
+        if (empty($sensorIds)) {
+            return new JsonResponse(['message' => 'No sensors to show averages for'], Response::HTTP_OK);
+        }
+        $sensorIdsArray = '["' . implode('", "', $sensorIds) . '"]';
+
+        $fluxQuery = sprintf(
+            'from(bucket: "%s")
+                |> range(start: -1y)
+                |> filter(fn: (r) => r._measurement == "sensorData")
+                |> filter(fn: (r) => contains(value: r.sensor_id, set: %s))
+                |> filter(fn: (r) => r.data_type == "temperature")
+                |> aggregateWindow(every: 1mo, fn: mean)
+                |> group(columns: ["_time"])
+                |> mean()
+                |> yield(name: "mean")',
+            $_ENV['INFLUXDB_BUCKET'],
+            $sensorIdsArray
+        );
+
+        $tables = $DBService->queryData($fluxQuery);
+        $monthlyAverages = [];
+
+        foreach ($tables as $table) {
+            foreach ($table->records as $record) {
+                $time = $record->getTime(); // Assume this is a string in ISO 8601 format
+                $value = $record->getValue();
+                $yearMonth = (new \DateTime($time))->format('Y-m'); ;
+                $monthlyAverages[$time] = $record->getValue();
+//                $monthlyAverages[] = $yearMonth;
+            }
+        }
+        return new JsonResponse($monthlyAverages, Response::HTTP_OK);
+    }
+
 //    #[Route('/api/v1/sensor/generate-api-key/{unique_id}', name: 'api.sensor.generate-api-key', methods: ['POST'])]
 
     /**
