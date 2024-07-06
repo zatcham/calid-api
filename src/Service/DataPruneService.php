@@ -23,7 +23,11 @@ class DataPruneService
         $users = $this->entityManager->getRepository(User::class)->findAll();
 
         foreach ($users as $user) {
-            $retentionPeriod = $this->getRetentionPeriod($user->getPlan());
+            $plan = $user->getPlan();
+            if (!$plan) { // Set a default plan if none is assigned otherwise null error
+                $plan = 'free';
+            }
+            $retentionPeriod = $this->getRetentionPeriod($plan);
             $deleteBefore = (new \DateTime())->sub(new \DateInterval($retentionPeriod))->format('Y-m-d\TH:i:s\Z');
 
             // Fetch the user's sensors
