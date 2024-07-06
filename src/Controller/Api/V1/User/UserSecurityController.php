@@ -47,6 +47,7 @@ class UserSecurityController extends AbstractController
             $attemptArray['successful'] = $attempt->isSuccessful();
             $attemptArray['verified'] = $attempt->isVerified();
             $attemptArray['timestamp'] = $attempt->getTimestamp();
+            $attemptArray['revoked'] = $attempt->isRevoked();
             $attemptsArray[] = $attemptArray;
         }
 
