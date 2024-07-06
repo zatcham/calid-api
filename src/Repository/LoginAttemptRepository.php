@@ -32,6 +32,7 @@ class LoginAttemptRepository extends ServiceEntityRepository
             ->andWhere('la.userAgent = :userAgent')
             ->andWhere('la.ipAddress = :ipAddress')
             ->andWhere('la.verified = true')
+            ->andWhere('la.revoked = false')
             ->orderBy('la.timestamp', 'DESC')
             ->setMaxResults(10) // Retrieve up to 10 attempts
             ->setParameter('user', $user)
@@ -41,7 +42,7 @@ class LoginAttemptRepository extends ServiceEntityRepository
             ->getResult();
 
         foreach ($attempts as $attempt) {
-            // Return the first verified attempt found, since they are ordered by timestamp DESC
+            // Return first attempt found, as order is descending
             return $attempt;
         }
 
@@ -51,7 +52,7 @@ class LoginAttemptRepository extends ServiceEntityRepository
     public function findLastAttemptsToday(User $user, int $amount): array
     {
         $today = new \DateTime();
-        $today->setTime(0, 0, 0); // Set time to start of the day (midnight)
+        $today->setTime(0, 0, 0); // set time to midnight
 
         return $this->createQueryBuilder('la')
             ->andWhere('la.user = :user')

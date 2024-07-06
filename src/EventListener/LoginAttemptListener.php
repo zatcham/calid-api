@@ -48,7 +48,6 @@ final class LoginAttemptListener
         $userAgent = $_SERVER['HTTP_USER_AGENT'] ?? 'unknown';
         $ipAddress = $_SERVER['REMOTE_ADDR'] ?? 'unknown';
 
-
         $loginAttempt = new LoginAttempt();
         $loginAttempt->setUserAgent($userAgent);
         $loginAttempt->setIpAddress($ipAddress);
@@ -345,14 +344,13 @@ final class LoginAttemptListener
 
     private function findRecentVerifiedAttempt(User $user, string $userAgent, string $ipAddress): ?LoginAttempt
     {
-        $attempts = $this->entityManager->getRepository(LoginAttempt::class)->findLastAttemptsToday($user, 10);
-
-        foreach ($attempts as $attempt) {
-            if ($attempt->isVerified() && $attempt->getUserAgent() === $userAgent && $attempt->getIpAddress() === $ipAddress) {
-                return $attempt;
-            }
+        $attempt = $this->entityManager->getRepository(LoginAttempt::class)->findRecentVerifiedAttempt($user, $ipAddress, $userAgent);
+        if ($attempt) {
+            $this->logger->alert('Found recent verified attempt for user: ' . $user->getEmail());
+            return $attempt;
         }
 
+        $this->logger->alert('No recent verified attempt found for user: ' . $user->getEmail());
         return null;
     }
 
