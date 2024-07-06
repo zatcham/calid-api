@@ -13,7 +13,7 @@ use Symfony\Component\Routing\Attribute\Route;
 /**
  * API Controller for Sensor Tags. TODO : Complete
  */
-class SensorTagsApiController extends AbstractController
+class SensorTagsController extends AbstractController
 {
     /**
      * Create a tag
