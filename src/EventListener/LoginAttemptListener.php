@@ -207,15 +207,15 @@ final class LoginAttemptListener
         $previousDetails = $previousAttempt->getIpDetails();
 
         // Check again whether it is Localhost
-        if ($newDetails['location'] == 'localhost') {
-            return 2.0;
+        if (!is_null($newDetails['location'])) {
+            if ($newDetails['location'] === 'localhost') {
+                return 2.0;
+            }
+            return 1.0;
         }
 
         if (!isset($newDetails['city']) || !isset($previousDetails['city'])) {
             return 0.0;
-        }
-        if ($newDetails['location'] == 'localhost') {
-            return 2;
         }
 
         if ($newDetails['city'] === $previousDetails['city']) {
