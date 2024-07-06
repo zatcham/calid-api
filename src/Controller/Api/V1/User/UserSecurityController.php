@@ -2,13 +2,21 @@
 
 namespace App\Controller\Api\V1\User;
 
+use App\Entity\LoginAttempt;
+use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Annotation\Route;
 
 class UserSecurityController extends AbstractController
 {
+
+    /**
+     * Get the last 5 login attempts for the current user
+     * @return Response
+     */
     #[Route('/api/v1/user/security/login-attempts', name: 'api.user.security.login-attempts', methods: ['GET'])]
     public function getLastLoginAttempts() : Response
     {
@@ -34,7 +42,7 @@ class UserSecurityController extends AbstractController
             if ($attempt->getIpAddress() == '::1' || $attempt->getIpAddress() == '127.0.0.1') {
                 $attemptArray['city'] = 'Localhost';
             }
-
+            $attemptArray['id'] = $attempt->getId();
             $attemptArray['user_agent'] = $attempt->getUserAgent();
             $attemptArray['successful'] = $attempt->isSuccessful();
             $attemptArray['verified'] = $attempt->isVerified();
@@ -43,6 +51,50 @@ class UserSecurityController extends AbstractController
         }
 
         return new JsonResponse($attemptsArray, Response::HTTP_OK);
+    }
+
+    /**
+     * Revoke a refresh token
+     * @param Request $request
+     * @param EntityManagerInterface $em
+     * @return Response
+     */
+    #[Route('/api/v1/user/security/revoke', name: 'api.user.security.revoke', methods: ['POST'])]
+    public function revokeRefreshToken(Request $request, EntityManagerInterface $em) : Response
+    {
+        $requestData = json_decode($request->getContent(), true); // Axios is sending data in JSON
+        $id = $requestData['id'] ?? null;
+
+        if (!$id) {
+            return new JsonResponse(['message' => 'ID parameter missing'], Response::HTTP_BAD_REQUEST);
+        }
+        $user = $this->getUser();
+        if (!$user) {
+            return new JsonResponse(['message' => 'Unauthorized'], Response::HTTP_UNAUTHORIZED);
+        }
+        $loginAttempt = $em->getRepository(LoginAttempt::class)->find($id);
+        if (!$loginAttempt) {
+            return new JsonResponse(['message' => 'Refresh token not found'], Response::HTTP_NOT_FOUND);
+        }
+        if ($loginAttempt->getUser() !== $user) {
+            return new JsonResponse(['message' => 'Unauthorized'], Response::HTTP_UNAUTHORIZED);
+        }
+
+        // Remove the refresh token association from login attempt as otherwise we will have a constraint issue
+        $refreshToken = $loginAttempt->getRefreshToken();
+        if ($refreshToken) {
+            $loginAttempt->setRefreshToken(null);
+            $loginAttempt->setRevoked(true);
+            $em->persist($loginAttempt);
+
+            // We can now remove the refresh token
+            $em->remove($refreshToken);
+
+            $em->flush();
+            return new JsonResponse(['message' => 'Refresh token revoked'], Response::HTTP_OK);
+        } else { // If a refresh token doesn't exist, 404 so frontend knows
+            return new JsonResponse(['message' => 'Refresh token not found'], Response::HTTP_NOT_FOUND);
+        }
     }
 
 }

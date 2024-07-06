@@ -42,6 +42,13 @@ class LoginAttempt
     #[ORM\Column(type: Types::FLOAT, nullable: true)]
     private ?float $similarityScore = null;
 
+    #[ORM\ManyToOne(targetEntity: RefreshToken::class)]
+    #[ORM\JoinColumn(nullable: true)]
+    private $refreshToken;
+
+    #[ORM\Column(type: Types::BOOLEAN, options: ["default" => false])]
+    private ?bool $revoked = false;
+
     public function getId(): ?int
     {
         return $this->id;
@@ -151,6 +158,30 @@ class LoginAttempt
     public function setSimilarityScore(?float $similarityScore): static
     {
         $this->similarityScore = $similarityScore;
+
+        return $this;
+    }
+
+    public function getRefreshToken(): ?RefreshToken
+    {
+        return $this->refreshToken;
+    }
+
+    public function setRefreshToken(?RefreshToken $refreshToken): static
+    {
+        $this->refreshToken = $refreshToken;
+
+        return $this;
+    }
+
+    public function isRevoked(): ?bool
+    {
+        return $this->revoked;
+    }
+
+    public function setRevoked(bool $revoked): static
+    {
+        $this->revoked = $revoked;
 
         return $this;
     }
