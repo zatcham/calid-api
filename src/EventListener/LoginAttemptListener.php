@@ -3,6 +3,7 @@
 namespace App\EventListener;
 
 use App\Entity\LoginAttempt;
+use App\Entity\RefreshToken;
 use App\Entity\User;
 use Doctrine\ORM\EntityManagerInterface;
 use Lexik\Bundle\JWTAuthenticationBundle\Event\AuthenticationSuccessEvent;
@@ -83,6 +84,15 @@ final class LoginAttemptListener
             $event->setData($newData);
             $event->stopPropagation();
         } else {
+            // Get the last RefreshToken for the user's email address
+            $refreshToken = $this->entityManager->getRepository(RefreshToken::class)->findOneBy(
+                ['username' => $user->getEmail()],
+                ['valid' => 'DESC']
+            );
+
+            if ($refreshToken) {
+                $loginAttempt->setRefreshToken($refreshToken);
+            }
             $loginAttempt->setVerified(true);
         }
 
