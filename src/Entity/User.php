@@ -68,6 +68,9 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     #[ORM\OneToMany(targetEntity: LoginAttempt::class, mappedBy: 'user', orphanRemoval: true)]
     private Collection $loginAttempts;
 
+    #[ORM\Column(length: 50, nullable: true)]
+    private ?string $plan = null;
+
     public function __construct()
     {
         $this->sensors = new ArrayCollection();
@@ -306,6 +309,18 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
                 $loginAttempt->setUser(null);
             }
         }
+
+        return $this;
+    }
+
+    public function getPlan(): ?string
+    {
+        return $this->plan;
+    }
+
+    public function setPlan(string $plan): self
+    {
+        $this->plan = $plan;
 
         return $this;
     }
