@@ -13,7 +13,7 @@ use Symfony\Component\Routing\Attribute\Route;
 /**
  * API Controller handling user related requests from frontend
  */
-class UserApiController extends AbstractController
+class UserInfoController extends AbstractController
 {
     /**
      * Get user's info
