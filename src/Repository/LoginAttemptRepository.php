@@ -3,6 +3,7 @@
 namespace App\Repository;
 
 use App\Entity\LoginAttempt;
+use App\Entity\User;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
 
@@ -16,28 +17,51 @@ class LoginAttemptRepository extends ServiceEntityRepository
         parent::__construct($registry, LoginAttempt::class);
     }
 
-    //    /**
-    //     * @return LoginAttempt[] Returns an array of LoginAttempt objects
-    //     */
-    //    public function findByExampleField($value): array
-    //    {
-    //        return $this->createQueryBuilder('l')
-    //            ->andWhere('l.exampleField = :val')
-    //            ->setParameter('val', $value)
-    //            ->orderBy('l.id', 'ASC')
-    //            ->setMaxResults(10)
-    //            ->getQuery()
-    //            ->getResult()
-    //        ;
-    //    }
+    /**
+     * Find the most recent verified attempt for a user with specific user agent and IP address.
+     *
+     * @param User $user
+     * @param string $userAgent
+     * @param string $ipAddress
+     * @return LoginAttempt|null
+     */
+    public function findRecentVerifiedAttempt(User $user, string $userAgent, string $ipAddress): ?LoginAttempt
+    {
+        $attempts = $this->createQueryBuilder('la')
+            ->andWhere('la.user = :user')
+            ->andWhere('la.userAgent = :userAgent')
+            ->andWhere('la.ipAddress = :ipAddress')
+            ->andWhere('la.verified = true')
+            ->orderBy('la.timestamp', 'DESC')
+            ->setMaxResults(10) // Retrieve up to 10 attempts
+            ->setParameter('user', $user)
+            ->setParameter('userAgent', $userAgent)
+            ->setParameter('ipAddress', $ipAddress)
+            ->getQuery()
+            ->getResult();
 
-    //    public function findOneBySomeField($value): ?LoginAttempt
-    //    {
-    //        return $this->createQueryBuilder('l')
-    //            ->andWhere('l.exampleField = :val')
-    //            ->setParameter('val', $value)
-    //            ->getQuery()
-    //            ->getOneOrNullResult()
-    //        ;
-    //    }
+        foreach ($attempts as $attempt) {
+            // Return the first verified attempt found, since they are ordered by timestamp DESC
+            return $attempt;
+        }
+
+        return null;
+    }
+
+    public function findLastAttemptsToday(User $user, int $amount): array
+    {
+        $today = new \DateTime();
+        $today->setTime(0, 0, 0); // Set time to start of the day (midnight)
+
+        return $this->createQueryBuilder('la')
+            ->andWhere('la.user = :user')
+            ->andWhere('la.timestamp >= :today') // Filter by attempts from today onwards
+            ->orderBy('la.timestamp', 'DESC')
+            ->setMaxResults($amount) // Retrieve specified attempts
+            ->setParameter('user', $user)
+            ->setParameter('today', $today)
+            ->getQuery()
+            ->getResult();
+    }
+
 }
