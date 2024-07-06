@@ -58,7 +58,14 @@ final class LoginAttemptListener
         $loginAttempt->setTimestamp(new \DateTime());
         $loginAttempt->setUniqueId($this->generateUniqueId());
 
-        $similarityScore = $this->calculateSimilarityScore($loginAttempt);
+        // Calculate the similarity score
+        // If the IP address is localhost, set the similarity score to 2.0
+        if ($ipAddress == '::1' || $ipAddress == '127.0.0.1') {
+            $loginAttempt->setVerified(true);
+            $similarityScore = 2.0;
+        } else {
+            $similarityScore = $this->calculateSimilarityScore($loginAttempt);
+        }
         $loginAttempt->setSimilarityScore($similarityScore);
 
         if ($this->isSuspiciousAttempt($similarityScore)) {
