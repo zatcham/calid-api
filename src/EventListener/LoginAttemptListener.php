@@ -68,7 +68,7 @@ final class LoginAttemptListener
         }
         $loginAttempt->setSimilarityScore($similarityScore);
 
-        if ($this->isSuspiciousAttempt($similarityScore)) {
+        if ($this->isSuspiciousAttempt($similarityScore) && !$this->findRecentVerifiedAttempt($user, $ipAddress, $userAgent)) {
             $loginAttempt->setVerified(false);
             $this->logger->debug('Suspicious login attempt, sending user approval email.');
             try {
@@ -341,6 +341,19 @@ final class LoginAttemptListener
 
 //        $this->logger->alert('Haversine distance: ' . $earthRadius * $c . ' for ' . $loc1 . ' and ' . $loc2);
         return $earthRadius * $c; // return distance between the 2 points in km
+    }
+
+    private function findRecentVerifiedAttempt(User $user, string $userAgent, string $ipAddress): ?LoginAttempt
+    {
+        $attempts = $this->entityManager->getRepository(LoginAttempt::class)->findLastAttemptsToday($user, 10);
+
+        foreach ($attempts as $attempt) {
+            if ($attempt->isVerified() && $attempt->getUserAgent() === $userAgent && $attempt->getIpAddress() === $ipAddress) {
+                return $attempt;
+            }
+        }
+
+        return null;
     }
 
     /**
