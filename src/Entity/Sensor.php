@@ -50,9 +50,16 @@
         #[ORM\Column(nullable: true)]
         private ?bool $shownOnAverage = null;
 
+        /**
+         * @var Collection<int, SensorAlert>
+         */
+        #[ORM\OneToMany(targetEntity: SensorAlert::class, mappedBy: 'sensor', orphanRemoval: true)]
+        private Collection $sensorAlerts;
+
         public function __construct()
         {
             $this->tags = new ArrayCollection();
+            $this->sensorAlerts = new ArrayCollection();
         }
 
         public function getId(): ?int
@@ -195,6 +202,36 @@
         public function setShownOnAverage(?bool $shownOnAverage): static
         {
             $this->shownOnAverage = $shownOnAverage;
+
+            return $this;
+        }
+
+        /**
+         * @return Collection<int, SensorAlert>
+         */
+        public function getSensorAlerts(): Collection
+        {
+            return $this->sensorAlerts;
+        }
+
+        public function addSensorAlert(SensorAlert $sensorAlert): static
+        {
+            if (!$this->sensorAlerts->contains($sensorAlert)) {
+                $this->sensorAlerts->add($sensorAlert);
+                $sensorAlert->setSensor($this);
+            }
+
+            return $this;
+        }
+
+        public function removeSensorAlert(SensorAlert $sensorAlert): static
+        {
+            if ($this->sensorAlerts->removeElement($sensorAlert)) {
+                // set the owning side to null (unless already changed)
+                if ($sensorAlert->getSensor() === $this) {
+                    $sensorAlert->setSensor(null);
+                }
+            }
 
             return $this;
         }
