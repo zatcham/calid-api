@@ -189,7 +189,7 @@ class SensorInfoController extends AbstractController
             return new JsonResponse(['message' => 'Forbidden'], Response::HTTP_FORBIDDEN);
         } // Add guest access later
         // Return response
-        return new JsonResponse(['last_seen' => $this->getLastSeenFromInflux($unique_id), 'sensor' => $unique_id]);
+        return new JsonResponse(['last_seen' => $this->influxDBService->getLastSeenFromInflux($unique_id), 'sensor' => $unique_id]);
     }
 
     /**
@@ -226,53 +226,6 @@ class SensorInfoController extends AbstractController
     }
 
     // Helper functions for this controller
-    /**
-     * Get the last seen time of a sensor from InfluxDB
-     * @param string $unique_id
-     * @return String
-     */
-    private function getLastSeenFromInflux(string $unique_id): string {
-        try {
-            $query = sprintf(
-                'from(bucket: "%s") |> range(start: -7d, stop: now()) |> filter(fn: (r) => r._measurement == "sensorData" and r.sensor_id == "%s") |> last()',
-                $_ENV['INFLUXDB_BUCKET'],
-                $unique_id
-            );
-
-            $response = $this->influxDBService->queryData($query);
-
-            // Check if the response contains any data
-            if (empty($response)) {
-                throw new \Exception('No data returned from query');
-            }
-
-            $records = array_merge(...array_map(function ($table): array {
-                return $table->records;
-            }, $response));
-
-            // Check if any records are available
-            if (empty($records)) {
-                throw new \Exception('No records found');
-            }
-
-            $values = array_map(function ($record): array {
-                return $record->values;
-            }, $records);
-
-            // check if _time is available
-            if (empty($values[0]['_time'])) {
-                throw new \Exception('No _time field in records');
-            }
-
-            // parse the last seen time into ISO8601
-            $lastSeen = new \DateTime($values[0]['_time']);
-            return $lastSeen->format('Y-m-d H:i:s');
-        } catch (\Exception $e) {
-            error_log('Error querying InfluxDB: ' . $e->getMessage());
-            return 'Not seen recently'; // TODO : ?
-        }
-    }
-
 
     /**
      * Generate a pseudo-random sensor ID for new sensors
@@ -303,7 +256,7 @@ class SensorInfoController extends AbstractController
         $newArray['status'] = $sensor->getStatus();
         $newArray['unique_id'] = $sensor->getUniqueId();
         $newArray['data_types'] = $sensor->getDataTypes();
-        $newArray['last_seen'] = $this->getLastSeenFromInflux($sensor->getUniqueId());
+        $newArray['last_seen'] = $this->influxDBService->getLastSeenFromInflux($sensor->getUniqueId());
         $tags = $sensor->getTags();
         $tagsArray = array();
         foreach ($tags as $tag) {
