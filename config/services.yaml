@@ -34,6 +34,16 @@ services:
         arguments:
             $em: '@doctrine.orm.entity_manager'
             $sensorProvider: '@App\Security\SensorProvider'
+    Aws\S3\S3Client:
+        class: Aws\S3\S3Client
+        factory: ['Aws\S3\S3Client', 'factory']
+        arguments:
+            - version: 'latest'
+              bucket: '%env(resolve:S3_BUCKET)%'
+              region: '%env(resolve:S3_REGION)%'
+              endpoint: '%env(resolve:S3_URL)%'
+              use_path_style_endpoint: true
+              credentials:
+                  key: '%env(resolve:S3_ACCESS_KEY_ID)%'
+                  secret: '%env(resolve:S3_SECRET_ACCESS_KEY)%'
 
-    # add more service definitions when explicit configuration is needed
-    # please note that last definitions always *replace* previous ones

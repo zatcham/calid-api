@@ -3,14 +3,18 @@ namespace App\Controller\Api\V1\Sensors;
 
 use App\Entity\Sensor;
 use App\Service\InfluxDBService;
+use App\Service\S3StorageService;
 use DateTime;
 use Doctrine\ORM\EntityManagerInterface;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Psr\Log\LoggerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Annotation\Route;
+use Aws\S3\S3Client;
 
 /**
  * Handles read/write operations between API and InfluxDB for sensor data
@@ -19,16 +23,18 @@ class SensorInfluxController extends AbstractController
 {
     private InfluxDBService $influxDBService;
     private LoggerInterface $logger;
+    private S3StorageService $s3Service;
 
     /**
      * SensorInfluxController constructor.
      * @param InfluxDBService $influxDBService
      * @param LoggerInterface $logger
      */
-    public function __construct(InfluxDBService $influxDBService, LoggerInterface $logger)
+    public function __construct(InfluxDBService $influxDBService, LoggerInterface $logger, S3StorageService $s3Service)
     {
         $this->influxDBService = $influxDBService;
         $this->logger = $logger;
+        $this->s3Service = $s3Service;
     }
 
     /**
@@ -134,6 +140,142 @@ class SensorInfluxController extends AbstractController
             $this->logger->error('Failed to query sensor data from InfluxDB', ['exception' => $e]);
             return new JsonResponse(['status' => 'error', 'message' => $e->getMessage()], 500);
         }
+    }
+
+    /**
+     * Endpoint to export sensor data in various formats.
+     * @param Request $request
+     * @param EntityManagerInterface $em
+     * @return JsonResponse
+     */
+    #[Route('/api/v1/sensor/export', name: 'api.sensor.export', methods: ['GET'])]
+    public function exportSensorData(Request $request): JsonResponse
+    {
+        try {
+            $sensorIds = $request->query->all('sensorIds', []); // Array of sensor IDs
+            $startDate = $request->query->get('startDate', '-7d'); // Default to the past 7 days if not provided
+            $endDate = $request->query->get('endDate', 'now()'); // Default to current time if not provided
+            $dataTypes = $request->query->all('dataTypes', []); // Array of selected data types (e.g., temperature, humidity)
+            $format = $request->query->get('format', 'csv'); // Default to CSV if format not specified
+
+            // Check if the start/end date is empty, if so set defaults
+            if (empty($startDate)) {
+                $startTimestamp = '-7d'; // Default val
+            } else {
+                $startTimestamp = new DateTime($startDate); // Convert to ms since epoch
+                $startTimestamp = $startTimestamp->getTimestamp();
+            }
+            if (empty($endDate)) {
+                $endTimestamp = 'now()'; // Default val
+            } else {
+                $endTimestamp = new DateTime($endDate); // Convert to ms since epoch
+                $endTimestamp = $endTimestamp->getTimestamp();
+            }
+
+            $queries = [];
+            foreach ($sensorIds as $sensorId) {
+                $query = sprintf(
+                    'from(bucket: "%s") |> range(start: %s, stop: %s) |> filter(fn: (r) => r._measurement == "sensorData" and r.sensor_id == "%s")',
+                    $_ENV['INFLUXDB_BUCKET'],
+                    $startTimestamp,
+                    $endTimestamp,
+                    $sensorId
+                );
+
+                if (!empty($dataTypes)) {
+                    // prepare data types array for Flux query
+                    $fluxDataTypesArray = '[' . implode(',', array_map(function ($type) {
+                            return '"' . $type . '"';
+                        }, $dataTypes)) . ']';
+
+                    $query .= sprintf(' |> filter(fn: (r) => contains(value: r.data_type, set: %s))', $fluxDataTypesArray);
+                }
+
+                $sensorData = $this->influxDBService->queryData($query);
+                $queries = array_merge($queries, $this->processSensorDataResponse($sensorData));
+            }
+
+            $tempFilePath = $this->exportData($queries, $format);
+            $filename = sprintf('sensor-data_%s.%s', date('Ymd_His'), $format);
+
+            // Upload the temporary file to S3 bucket
+            $publicUrl = $this->s3Service->uploadFile($tempFilePath, $filename);
+
+            unlink($tempFilePath); // delete temp file
+
+            if (!$publicUrl) {
+                return new JsonResponse(['status' => 'error', 'message' => 'Failed to upload file to S3'], 500);
+            }
+
+            return new JsonResponse(['download_url' => $publicUrl], 200);
+        } catch (\Exception $e) {
+            $this->logger->error('Failed to export sensor data', ['exception' => $e]);
+            return new JsonResponse(['status' => 'error', 'message' => $e->getMessage()], 500);
+        }
+    }
+
+    /**
+     * Export data to specified format (CSV, XLSX, etc.)
+     * @param array $data
+     * @param string $format
+     * @return string
+     */
+    private function exportData(array $data, string $format): string
+    {
+        $titles = ['Time', 'Data Type', 'Unit', 'Sensor ID', 'Value'];
+        $tempFilePath = '';
+
+        if ($format === 'csv') {
+            // Create a temporary file
+//            $tempFilePath = tempnam(sys_get_temp_dir(), 'csv_');
+            $tempFilePath = 'files/' . uniqid('csv_') . '.csv';
+            $output = fopen($tempFilePath, 'w');
+
+            // Write header row
+            fputcsv($output, $titles);
+
+            // Iterate over data rows
+            foreach ($data as $row) {
+                $formattedTime = date('Y-m-d H:i:s', strtotime($row['time']));
+                // prepare row data
+                $csvRow = [
+                    $formattedTime,
+                    $row['data_type'],
+                    $row['unit'],
+                    $row['sensor_id'],
+                    $row['value']
+                ];
+
+                fputcsv($output, $csvRow);
+            }
+            fclose($output);
+        } else if ($format == 'xlsx') {
+            $spreadsheet = new Spreadsheet();
+            $sheet = $spreadsheet->getActiveSheet();
+
+            // Add header
+            $sheet->fromArray($titles, NULL, 'A1');
+
+            $rowIndex = 2;
+            foreach ($data as $row) {
+                $formattedTime = date('Y-m-d H:i:s', strtotime($row['time']));
+                $sheet->fromArray([
+                    $formattedTime,
+                    $row['data_type'],
+                    $row['unit'],
+                    $row['sensor_id'],
+                    $row['value']
+                ], NULL, 'A' . $rowIndex);
+                $rowIndex++;
+            }
+
+            // Write to temporary file
+            $tempFilePath = 'files/' . uniqid('xlsx_') . '.xlsx';
+            $writer = new Xlsx($spreadsheet);
+            $writer->save($tempFilePath);
+        }
+        // Return the path to the temporary file
+        return $tempFilePath;
     }
 
     /**
