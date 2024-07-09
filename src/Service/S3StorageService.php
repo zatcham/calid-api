@@ -26,9 +26,9 @@ class S3StorageService
         try {
             $result = $this->s3Client->putObject([
                 'Bucket' => $_ENV['S3_BUCKET'],
-                'Key' => $fileName,
+                'Key' => 'uploads/' . $fileName, // uploads is public path on s3
                 'SourceFile' => $filePath,
-//                'ACL' => 'public', // Make the object publicly accessible
+                'ACL' => 'public', // Make the object publicly accessible
             ]);
 
             return $result['ObjectURL'] ?? null;

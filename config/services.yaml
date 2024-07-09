@@ -42,6 +42,7 @@ services:
               bucket: '%env(resolve:S3_BUCKET)%'
               region: '%env(resolve:S3_REGION)%'
               endpoint: '%env(resolve:S3_URL)%'
+              use_path_style_endpoint: true
               credentials:
                   key: '%env(resolve:S3_ACCESS_KEY_ID)%'
                   secret: '%env(resolve:S3_SECRET_ACCESS_KEY)%'
