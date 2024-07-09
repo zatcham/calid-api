@@ -6,6 +6,8 @@ use App\Service\InfluxDBService;
 use App\Service\S3StorageService;
 use DateTime;
 use Doctrine\ORM\EntityManagerInterface;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Psr\Log\LoggerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -196,12 +198,10 @@ class SensorInfluxController extends AbstractController
             $tempFilePath = $this->exportData($queries, $format);
             $filename = sprintf('sensor-data_%s.%s', date('Ymd_His'), $format);
 
-            // Upload the temporary file to S3 bucket // TODO : Current diabled
-//            $publicUrl = $this->s3Service->uploadFile($tempFilePath, $filename);
+            // Upload the temporary file to S3 bucket
+            $publicUrl = $this->s3Service->uploadFile($tempFilePath, $filename);
 
-// remove file after upload
-//            unlink($tempFilePath);
-            $publicUrl = "https://$_SERVER[HTTP_HOST]" . '/files/' . $filename;
+            unlink($tempFilePath); // delete temp file
 
             if (!$publicUrl) {
                 return new JsonResponse(['status' => 'error', 'message' => 'Failed to upload file to S3'], 500);
@@ -250,7 +250,29 @@ class SensorInfluxController extends AbstractController
             }
             fclose($output);
         } else if ($format == 'xlsx') {
-            // TODO
+            $spreadsheet = new Spreadsheet();
+            $sheet = $spreadsheet->getActiveSheet();
+
+            // Add header
+            $sheet->fromArray($titles, NULL, 'A1');
+
+            $rowIndex = 2;
+            foreach ($data as $row) {
+                $formattedTime = date('Y-m-d H:i:s', strtotime($row['time']));
+                $sheet->fromArray([
+                    $formattedTime,
+                    $row['data_type'],
+                    $row['unit'],
+                    $row['sensor_id'],
+                    $row['value']
+                ], NULL, 'A' . $rowIndex);
+                $rowIndex++;
+            }
+
+            // Write to temporary file
+            $tempFilePath = 'files/' . uniqid('xlsx_') . '.xlsx';
+            $writer = new Xlsx($spreadsheet);
+            $writer->save($tempFilePath);
         }
         // Return the path to the temporary file
         return $tempFilePath;
