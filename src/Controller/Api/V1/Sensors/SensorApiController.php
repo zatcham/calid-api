@@ -26,38 +26,37 @@ class SensorApiController extends AbstractController
         try {
             $data = json_decode($request->getContent(), true);
 
-            if (!$data) {
+            if (!$data || !is_array($data)) {
                 return new JsonResponse(['status' => 'error', 'message' => 'Invalid JSON data'], 400);
             }
 
-            if (!isset($data['time'], $data['sensor_id'], $data['data_type'], $data['value'], $data['unit'])) {
-                return new JsonResponse(['status' => 'error', 'message' => 'Missing required fields'], 400);
-            }
+            $pointData = [];
+            foreach ($data as $entry) {
+                if (!isset($entry['time'], $entry['sensor_id'], $entry['data_type'], $entry['value'], $entry['unit'])) {
+                    return new JsonResponse(['status' => 'error', 'message' => 'Missing required fields'], 400);
+                }
+                $value = (float) $entry['value'];
 
-            $value = (float) $data['value'];
-
-            // Prepare the data for InfluxDB
-            $pointData = [
-                [
-                    'measurement' => 'sensorData',
+                $pointData[] = [
+                    'measurement' => 'sensor_data',
                     'tags' => [
-                        'sensor_id' => $data['sensor_id'],
-                        'data_type' => $data['data_type'],
-                        'unit' => $data['unit'],
+                        'sensor_id' => $entry['sensor_id'],
+                        'data_type' => $entry['data_type'],
+                        'unit' => $entry['unit'],
                     ],
                     'fields' => [
-                        'value' => $value
+                        'value' => $value,
                     ],
-                    'time' => $data['time'] // Will be converted into Ns in the service
-                ]
-            ];
+                    'time' => $entry['time'] // Will be converted into Ns in the service
+                ];
+            }
 
             $influxDBService->writeData($pointData);
             return new JsonResponse(['status' => 'success']);
         } catch (\Exception $e) {
-//            $this->logger->error('Failed to write data to InfluxDB', ['exception' => $e]);
             return new JsonResponse(['status' => 'error', 'message' => $e->getMessage()], 500);
         }
     }
+
 
 }
