@@ -37,7 +37,7 @@ class SensorApiController extends AbstractController
             // Prepare the data for InfluxDB
             $pointData = [
                 [
-                    'measurement' => 'sensor_data',
+                    'measurement' => 'sensorData',
                     'tags' => [
                         'sensor_id' => $data['sensor_id'],
                         'data_type' => $data['data_type'],
