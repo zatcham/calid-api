@@ -34,6 +34,8 @@ class SensorApiController extends AbstractController
                 return new JsonResponse(['status' => 'error', 'message' => 'Missing required fields'], 400);
             }
 
+            $value = (float) $data['value'];
+
             // Prepare the data for InfluxDB
             $pointData = [
                 [
@@ -44,7 +46,7 @@ class SensorApiController extends AbstractController
                         'unit' => $data['unit'],
                     ],
                     'fields' => [
-                        'value' => $data['value']
+                        'value' => $value
                     ],
                     'time' => $data['time'] // Will be converted into Ns in the service
                 ]
