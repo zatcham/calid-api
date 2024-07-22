@@ -3,6 +3,7 @@
 namespace App\Controller\Api\V1\Sensors;
 
 use App\Service\InfluxDBService;
+use App\Service\SensorAlertService;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -21,21 +22,26 @@ class SensorApiController extends AbstractController
      * @return JsonResponse
      */
     #[Route('/sensor/data/write', name: 'api.sensor.data-write', methods: ['POST'])]
-    public function writeData(Request $request, InfluxDBService $influxDBService): JsonResponse
+    public function writeData(Request $request, InfluxDBService $influxDBService, SensorAlertService $alertService): JsonResponse
     {
         try {
             $data = json_decode($request->getContent(), true);
+
+            // TODO : Add logic to check sensor auth
 
             if (!$data || !is_array($data)) {
                 return new JsonResponse(['status' => 'error', 'message' => 'Invalid JSON data'], 400);
             }
 
             $pointData = [];
+
             foreach ($data as $entry) {
                 if (!isset($entry['time'], $entry['sensor_id'], $entry['data_type'], $entry['value'], $entry['unit'])) {
                     return new JsonResponse(['status' => 'error', 'message' => 'Missing required fields'], 400);
                 }
                 $value = (float) $entry['value'];
+
+                $alertService->checkAndTriggerAlert($entry['sensor_id'], $entry['data_type'], $value);
 
                 $pointData[] = [
                     'measurement' => 'sensor_data',
@@ -51,7 +57,7 @@ class SensorApiController extends AbstractController
                 ];
             }
 
-            $influxDBService->writeData($pointData);
+            $influxDBService->writeData($pointData); // TODO : Handle multiple data points in same query
             return new JsonResponse(['status' => 'success']);
         } catch (\Exception $e) {
             return new JsonResponse(['status' => 'error', 'message' => $e->getMessage()], 500);
