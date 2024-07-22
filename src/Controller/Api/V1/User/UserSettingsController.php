@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controller\Api\V1\User;
 
+use App\Entity\UserSettings;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -33,6 +34,10 @@ class UserSettingsController extends AbstractController
         }
         $data = [
             'dark_mode' => $userSettings->isDarkMode() ?? false,
+            'units' => $userSettings->getUnits() ?? 'metric',
+            'notify_by_email' => $userSettings->isNotifyAlertsByEmail() ?? false,
+            'notify_by_sms' => $userSettings->isNotifyBySms() ?? false,
+            'notify_by_push' => $userSettings->isNotifyAlertsByPush() ?? false,
         ];
         return new JsonResponse($data, 200);
     }
@@ -48,20 +53,44 @@ class UserSettingsController extends AbstractController
         $user = $this->getUser();
         $data = json_decode($request->getContent(), true);
         $userSettings = $user->getUserSettings();
+
         if (!$userSettings) { // If user has never changed settings before, create them
             $userSettings = new UserSettings();
             $userSettings->setUser($user);
-            // TODO
-        } else { // Already has them, just update
-            // Check dark mode
-            if (isset($data['dark_mode']) && is_bool($data['dark_mode']) && $data['dark_mode'] !== $userSettings->isDarkMode()) {
-                $userSettings->setDarkMode($data['dark_mode']);
-                $em->persist($userSettings);
-                $em->flush();
+        }
+
+        $settingsMap = [
+            'dark_mode' => ['setter' => 'setDarkMode', 'getter' => 'isDarkMode', 'type' => 'bool'],
+            'units' => ['setter' => 'setUnits', 'getter' => 'getUnits', 'type' => 'string', 'values' => ['metric', 'imperial']],
+            'notify_by_email' => ['setter' => 'setNotifyAlertsByEmail', 'getter' => 'isNotifyAlertsByEmail', 'type' => 'bool'],
+            'notify_by_sms' => ['setter' => 'setNotifyBySms', 'getter' => 'isNotifyBySms', 'type' => 'bool'],
+            'notify_by_push' => ['setter' => 'setNotifyAlertsByPush', 'getter' => 'isNotifyAlertsByPush', 'type' => 'bool'],
+        ];
+
+        $changesMade = false;
+        foreach ($settingsMap as $key => $setting) {
+            if (isset($data[$key])) {
+                $newValue = $data[$key];
+                $getterMethod = $setting['getter'];
+                $setterMethod = $setting['setter'];
+
+                if ($setting['type'] === 'bool' && is_bool($newValue) && $newValue !== $userSettings->$getterMethod()) {
+                    $userSettings->$setterMethod($newValue);
+                    $changesMade = true;
+                } elseif ($setting['type'] === 'string' && in_array($newValue, $setting['values'], true) && $newValue !== $userSettings->$getterMethod()) {
+                    $userSettings->$setterMethod($newValue);
+                    $changesMade = true;
+                }
             }
-            // TODO : add check and return what has been changed
+        }
+
+        if ($changesMade) {
+            $em->persist($userSettings);
+            $em->flush();
             return new JsonResponse(['message' => 'User settings updated'], Response::HTTP_OK);
         }
-        return new JsonResponse(['message' => 'No user settings to change'], Response::HTTP_NOT_MODIFIED); // TODO : Is this right?
+
+        return new JsonResponse(['message' => 'No user settings to change'], Response::HTTP_NOT_MODIFIED);
     }
+
 }
