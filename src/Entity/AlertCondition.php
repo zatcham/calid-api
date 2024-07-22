@@ -26,7 +26,7 @@ class AlertCondition
     #[Groups(['alert_condition:read'])]
     private Collection $sensors;
 
-    #[ORM\Column(length: 255)]
+    #[ORM\Column(name: '`condition`', length: 255)]
     #[Groups(['alert_condition:read'])]
     private ?string $condition = null;
 
@@ -37,6 +37,9 @@ class AlertCondition
     #[ORM\Column(type: 'boolean', options: ['default' => true])]
     #[Groups(['alert_condition:read'])]
     private bool $enabled = true;
+
+    #[ORM\Column(length: 255)]
+    private ?string $data_type = null;
 
     public function __construct()
     {
@@ -115,5 +118,17 @@ class AlertCondition
     public function __toString(): string
     {
         return sprintf('Alert condition #%d', $this->id);
+    }
+
+    public function getDataType(): ?string
+    {
+        return $this->data_type;
+    }
+
+    public function setDataType(string $data_type): static
+    {
+        $this->data_type = $data_type;
+
+        return $this;
     }
 }
