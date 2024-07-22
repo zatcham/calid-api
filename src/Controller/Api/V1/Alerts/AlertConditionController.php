@@ -46,9 +46,11 @@ class AlertConditionController extends AbstractController
         $data = json_decode($request->getContent(), true);
         $condition = new AlertCondition();
 
-        // Assuming 'condition', 'threshold', 'sensors' fields in request body
+        // Assuming 'condition', 'threshold', 'sensors' fields in request body, TODO : Validate input
         $condition->setCondition($data['condition']);
         $condition->setThreshold($data['threshold']);
+        $condition->setEnabled($data['enabled'] ?? false);
+        $condition->setDataType($data['data_type'] ?? null);
         $condition->setUser($this->getUser());
 
         foreach ($data['sensors'] as $sensorId) {
