@@ -14,5 +14,15 @@ class AlertConditionRepository extends ServiceEntityRepository
         parent::__construct($registry, AlertCondition::class);
     }
 
+    public function findBySensor($sensor): array
+    {
+        return $this->createQueryBuilder('ac')
+            ->innerJoin('ac.sensors', 's')
+            ->where('s.id = :sensor')
+            ->setParameter('sensor', $sensor)
+            ->getQuery()
+            ->getResult();
+    }
+
     // Custom query methods can be added here
 }
