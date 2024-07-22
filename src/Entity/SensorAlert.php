@@ -23,6 +23,9 @@ class SensorAlert
     #[ORM\Column(type: 'datetime')]
     private ?\DateTimeInterface $createdAt = null;
 
+    #[ORM\ManyToOne]
+    private ?AlertCondition $alert_condition = null;
+
     public function getId(): ?int
     {
         return $this->id;
@@ -59,6 +62,18 @@ class SensorAlert
     public function setCreatedAt(\DateTimeInterface $createdAt): static
     {
         $this->createdAt = $createdAt;
+        return $this;
+    }
+
+    public function getAlertCondition(): ?AlertCondition
+    {
+        return $this->alert_condition;
+    }
+
+    public function setAlertCondition(?AlertCondition $alert_condition): static
+    {
+        $this->alert_condition = $alert_condition;
+
         return $this;
     }
 }
