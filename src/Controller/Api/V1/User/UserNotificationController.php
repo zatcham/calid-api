@@ -32,6 +32,8 @@ class UserNotificationController extends AbstractController
             $notificationArray['created_at'] = $notification->getCreatedAt();
             $notificationArray['icon'] = $notification->getIcon();
             $notificationArray['is_read'] = $notification->isRead();
+            $notificationArray['is_global'] = $notification->isGlobal();
+            $notificationArray['severity'] = $notification->getSeverity();
             $notificationsArray[] = $notificationArray;
         }
 
