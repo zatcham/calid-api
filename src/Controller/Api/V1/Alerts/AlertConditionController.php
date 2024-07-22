@@ -79,6 +79,8 @@ class AlertConditionController extends AbstractController
 
         $condition->setCondition($data['condition']);
         $condition->setThreshold((float) $data['threshold']);
+        $condition->setEnabled($data['enabled'] ?? false);
+        $condition->setDataType($data['data_type'] ?? null);
 
         $condition->getSensors()->clear();
         foreach ($data['sensors'] as $sensorId) {
@@ -110,6 +112,7 @@ class AlertConditionController extends AbstractController
             'threshold' => $condition->getThreshold(),
             'sensors' => array_map([$this->sensorService, 'sensorToArray'], $condition->getSensors()->toArray()),
             'enabled' => $condition->isEnabled(),
+            'data_type' => $condition->getDataType(),
         ];
     }
 }
