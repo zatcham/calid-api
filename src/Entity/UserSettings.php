@@ -19,6 +19,18 @@ class UserSettings
     #[ORM\Column]
     private ?bool $darkMode = null;
 
+    #[ORM\Column]
+    private ?bool $notify_alerts_by_email = null;
+
+    #[ORM\Column]
+    private ?bool $notify_alerts_by_push = null;
+
+    #[ORM\Column(length: 255)]
+    private ?string $units = null;
+
+    #[ORM\Column]
+    private ?bool $notify_by_sms = null;
+
     public function getId(): ?int
     {
         return $this->id;
@@ -44,6 +56,54 @@ class UserSettings
     public function setDarkMode(bool $darkMode): static
     {
         $this->darkMode = $darkMode;
+
+        return $this;
+    }
+
+    public function isNotifyAlertsByEmail(): ?bool
+    {
+        return $this->notify_alerts_by_email;
+    }
+
+    public function setNotifyAlertsByEmail(bool $notify_alerts_by_email): static
+    {
+        $this->notify_alerts_by_email = $notify_alerts_by_email;
+
+        return $this;
+    }
+
+    public function isNotifyAlertsByPush(): ?bool
+    {
+        return $this->notify_alerts_by_push;
+    }
+
+    public function setNotifyAlertsByPush(bool $notify_alerts_by_push): static
+    {
+        $this->notify_alerts_by_push = $notify_alerts_by_push;
+
+        return $this;
+    }
+
+    public function getUnits(): ?string
+    {
+        return $this->units;
+    }
+
+    public function setUnits(string $units): static
+    {
+        $this->units = $units;
+
+        return $this;
+    }
+
+    public function isNotifyBySms(): ?bool
+    {
+        return $this->notify_by_sms;
+    }
+
+    public function setNotifyBySms(bool $notify_by_sms): static
+    {
+        $this->notify_by_sms = $notify_by_sms;
 
         return $this;
     }
