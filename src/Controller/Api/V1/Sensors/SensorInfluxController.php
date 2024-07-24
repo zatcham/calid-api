@@ -6,6 +6,7 @@ use App\Service\InfluxDBService;
 use App\Service\S3StorageService;
 use DateTime;
 use Doctrine\ORM\EntityManagerInterface;
+use InfluxDB2\FluxTable;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Psr\Log\LoggerInterface;
@@ -14,6 +15,7 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Annotation\Route;
+use InfluxDB2\FluxRecord;
 use Aws\S3\S3Client;
 
 /**
@@ -210,6 +212,81 @@ class SensorInfluxController extends AbstractController
             return new JsonResponse(['download_url' => $publicUrl], 200);
         } catch (\Exception $e) {
             $this->logger->error('Failed to export sensor data', ['exception' => $e]);
+            return new JsonResponse(['status' => 'error', 'message' => $e->getMessage()], 500);
+        }
+    }
+
+    /**
+     * Get latest sensor data points from InfluxDB (singular sensor)
+     * @param Request $request
+     * @param EntityManagerInterface $em
+     * @return JsonResponse
+     */
+    #[Route('/api/v1/sensor/data/latest', name: 'api.sensor.data-latest', methods: ['GET'])]
+    public function getLatestSensorData(Request $request, EntityManagerInterface $em): JsonResponse
+    {
+        try {
+            $sensorId = $request->query->get('sensorId');
+
+            // Checks
+            if (empty($sensorId)) {
+                return new JsonResponse(['status' => 'error', 'message' => 'Sensor ID is required'], 400);
+            }
+            $sensor = $em->getRepository(Sensor::class)->findOneBy(['unique_id' => $sensorId]); // Get sensor
+
+            if (!$sensor) {
+                return new JsonResponse(['message' => 'Sensor not found'], Response::HTTP_NOT_FOUND);
+            }
+            $user = $this->getUser();
+            if (!$user) {
+                return new JsonResponse(['message' => 'Not authorized'], Response::HTTP_UNAUTHORIZED);
+            }
+            if ($sensor->getUser() !== $user) {
+                return new JsonResponse(['message' => 'Forbidden'], Response::HTTP_FORBIDDEN);
+            }
+
+            $query = sprintf(
+                'from(bucket: "%s") 
+            |> range(start: -7d) 
+            |> filter(fn: (r) => r._measurement == "sensorData" and r.sensor_id == "%s") 
+            |> last()',
+                $_ENV['INFLUXDB_BUCKET'],
+                $sensorId
+            );
+
+            $sensorData = $this->influxDBService->queryData($query);
+            if (empty($sensorData)) {
+                return new JsonResponse(['status' => 'error', 'message' => 'No data found for the specified sensor'], 404);
+            }
+
+            $latestData = [];
+            foreach ($sensorData as $table) {
+                /** @var FluxTable $table */
+                foreach ($table->records as $record) {
+                    /** @var FluxRecord $record */
+                    $field = $record->values['_field'];
+                    $value = $record->values['_value'];
+                    $timestamp = $record->values['_time'];
+                    $unit = $record->values['unit'];
+                    $data_type = $record->values['data_type'];
+
+                    if (!isset($latestData[$field]) || $latestData[$field]['timestamp'] < $timestamp) {
+                        $latestData[$field] = [
+                            'value' => $value,
+                            'timestamp' => $timestamp,
+                            'unit' => $unit,
+                            'data_type' => $data_type
+                        ];
+                    }
+                }
+            }
+
+
+            $processedData = $this->processSensorDataResponse($sensorData);
+            return new JsonResponse($processedData, 200);
+
+        } catch (\Exception $e) {
+            $this->logger->error('Failed to query sensor data from InfluxDB', ['exception' => $e]);
             return new JsonResponse(['status' => 'error', 'message' => $e->getMessage()], 500);
         }
     }
