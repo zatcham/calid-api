@@ -4,6 +4,8 @@
 
     use App\Doctrine\UniqueIdGenerator;
     use App\Repository\SensorRepository;
+    use Doctrine\Common\Collections\ArrayCollection;
+    use Doctrine\Common\Collections\Collection;
     use Doctrine\DBAL\Types\Types;
     use Doctrine\ORM\Mapping as ORM;
 
@@ -38,6 +40,27 @@
 
         #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
         private ?bool $protected = false;
+
+        #[ORM\ManyToMany(targetEntity: SensorTags::class, inversedBy: 'sensors')]
+        private Collection $tags;
+
+        #[ORM\Column(length: 255, nullable: true)]
+        private ?string $api_key = null;
+
+        #[ORM\Column(nullable: true)]
+        private ?bool $shownOnAverage = null;
+
+        /**
+         * @var Collection<int, SensorAlert>
+         */
+        #[ORM\OneToMany(targetEntity: SensorAlert::class, mappedBy: 'sensor', orphanRemoval: true)]
+        private Collection $sensorAlerts;
+
+        public function __construct()
+        {
+            $this->tags = new ArrayCollection();
+            $this->sensorAlerts = new ArrayCollection();
+        }
 
         public function getId(): ?int
         {
@@ -134,6 +157,82 @@
 
         public function setProtected(bool $protected): static {
             $this->protected = $protected;
+            return $this;
+        }
+
+        /**
+         * @return Collection<int, SensorTags>
+         */
+        public function getTags(): Collection
+        {
+            return $this->tags;
+        }
+
+        public function addTag(SensorTags $tag): static
+        {
+            if (!$this->tags->contains($tag)) {
+                $this->tags->add($tag);
+            }
+
+            return $this;
+        }
+
+        public function removeTag(SensorTags $tag): static
+        {
+            $this->tags->removeElement($tag);
+
+            return $this;
+        }
+
+        public function getApiKey(): ?string
+        {
+            return $this->api_key;
+        }
+
+        public function setApiKey(string $api_key): static {
+            $this->api_key = $api_key;
+            return $this;
+        }
+
+        public function isShownOnAverage(): ?bool
+        {
+            return $this->shownOnAverage;
+        }
+
+        public function setShownOnAverage(?bool $shownOnAverage): static
+        {
+            $this->shownOnAverage = $shownOnAverage;
+
+            return $this;
+        }
+
+        /**
+         * @return Collection<int, SensorAlert>
+         */
+        public function getSensorAlerts(): Collection
+        {
+            return $this->sensorAlerts;
+        }
+
+        public function addSensorAlert(SensorAlert $sensorAlert): static
+        {
+            if (!$this->sensorAlerts->contains($sensorAlert)) {
+                $this->sensorAlerts->add($sensorAlert);
+                $sensorAlert->setSensor($this);
+            }
+
+            return $this;
+        }
+
+        public function removeSensorAlert(SensorAlert $sensorAlert): static
+        {
+            if ($this->sensorAlerts->removeElement($sensorAlert)) {
+                // set the owning side to null (unless already changed)
+                if ($sensorAlert->getSensor() === $this) {
+                    $sensorAlert->setSensor(null);
+                }
+            }
+
             return $this;
         }
     }

@@ -50,9 +50,39 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     #[ORM\OneToMany(targetEntity: Sensor::class, mappedBy: 'user')]
     private Collection $sensors;
 
+    /**
+     * @var Collection<int, SensorTags>
+     */
+    #[ORM\OneToMany(targetEntity: SensorTags::class, mappedBy: 'user')]
+    private Collection $sensorTags;
+
+    #[ORM\OneToOne(cascade: ['persist', 'remove'])]
+    private ?UserAddress $address = null;
+
+    #[ORM\OneToOne(mappedBy: 'user', cascade: ['persist', 'remove'])]
+    private ?UserSettings $userSettings = null;
+
+    /**
+     * @var Collection<int, LoginAttempt>
+     */
+    #[ORM\OneToMany(targetEntity: LoginAttempt::class, mappedBy: 'user', orphanRemoval: true)]
+    private Collection $loginAttempts;
+
+    #[ORM\Column(length: 50, nullable: true)]
+    private ?string $plan = null;
+
+    /**
+     * @var Collection<int, Notification>
+     */
+    #[ORM\OneToMany(targetEntity: Notification::class, mappedBy: 'user')]
+    private Collection $notifications;
+
     public function __construct()
     {
         $this->sensors = new ArrayCollection();
+        $this->sensorTags = new ArrayCollection();
+        $this->loginAttempts = new ArrayCollection();
+        $this->notifications = new ArrayCollection();
     }
 
     public function getId(): ?int
@@ -190,6 +220,142 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
             // set the owning side to null (unless already changed)
             if ($sensor->getUser() === $this) {
                 $sensor->setUser(null);
+            }
+        }
+
+        return $this;
+    }
+
+    /**
+     * @return Collection<int, SensorTags>
+     */
+    public function getSensorTags(): Collection
+    {
+        return $this->sensorTags;
+    }
+
+    public function addSensorTag(SensorTags $sensorTag): static
+    {
+        if (!$this->sensorTags->contains($sensorTag)) {
+            $this->sensorTags->add($sensorTag);
+            $sensorTag->setUser($this);
+        }
+
+        return $this;
+    }
+
+    public function removeSensorTag(SensorTags $sensorTag): static
+    {
+        if ($this->sensorTags->removeElement($sensorTag)) {
+            // set the owning side to null (unless already changed)
+            if ($sensorTag->getUser() === $this) {
+                $sensorTag->setUser(null);
+            }
+        }
+
+        return $this;
+    }
+
+    public function getAddress(): ?UserAddress
+    {
+        return $this->address;
+    }
+
+    public function setAddress(?UserAddress $address): static
+    {
+        $this->address = $address;
+
+        return $this;
+    }
+
+    public function getUserSettings(): ?UserSettings
+    {
+        return $this->userSettings;
+    }
+
+    public function setUserSettings(?UserSettings $userSettings): static
+    {
+        // unset the owning side of the relation if necessary
+        if ($userSettings === null && $this->userSettings !== null) {
+            $this->userSettings->setUser(null);
+        }
+
+        // set the owning side of the relation if necessary
+        if ($userSettings !== null && $userSettings->getUser() !== $this) {
+            $userSettings->setUser($this);
+        }
+
+        $this->userSettings = $userSettings;
+
+        return $this;
+    }
+
+    /**
+     * @return Collection<int, LoginAttempt>
+     */
+    public function getLoginAttempts(): Collection
+    {
+        return $this->loginAttempts;
+    }
+
+    public function addLoginAttempt(LoginAttempt $loginAttempt): static
+    {
+        if (!$this->loginAttempts->contains($loginAttempt)) {
+            $this->loginAttempts->add($loginAttempt);
+            $loginAttempt->setUser($this);
+        }
+
+        return $this;
+    }
+
+    public function removeLoginAttempt(LoginAttempt $loginAttempt): static
+    {
+        if ($this->loginAttempts->removeElement($loginAttempt)) {
+            // set the owning side to null (unless already changed)
+            if ($loginAttempt->getUser() === $this) {
+                $loginAttempt->setUser(null);
+            }
+        }
+
+        return $this;
+    }
+
+    public function getPlan(): ?string
+    {
+        return $this->plan;
+    }
+
+    public function setPlan(string $plan): self
+    {
+        $this->plan = $plan;
+
+        return $this;
+    }
+
+    /**
+     * @return Collection<int, Notification>
+     */
+    public function getNotifications(): Collection
+    {
+        return $this->notifications;
+    }
+
+    public function addNotification(Notification $notification): static
+    {
+        if (!$this->notifications->contains($notification)) {
+            $this->notifications->add($notification);
+            $notification->setUser($this);
+        }
+
+        return $this;
+    }
+
+    public function removeNotification(Notification $notification): static
+    {
+        if ($this->notifications->removeElement($notification)) {
+            // set the owning side to null (unless already changed)
+            if ($notification->getUser() === $this) {
+                $notification->setUser(null);
             }
         }
 

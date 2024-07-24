@@ -1,0 +1,411 @@
+<?php
+
+namespace App\EventListener;
+
+use App\Entity\LoginAttempt;
+use App\Entity\RefreshToken;
+use App\Entity\User;
+use Doctrine\ORM\EntityManagerInterface;
+use Lexik\Bundle\JWTAuthenticationBundle\Event\AuthenticationSuccessEvent;
+use Random\RandomException;
+use Symfony\Bundle\SecurityBundle\Security;
+use Psr\Log\LoggerInterface as Logger;
+use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
+use Symfony\Component\Mailer\MailerInterface;
+use Symfony\Component\Mime\Email;
+use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
+use Symfony\Component\Security\Http\Event\LoginFailureEvent;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
+
+final class LoginAttemptListener
+{
+
+    private EntityManagerInterface $entityManager;
+    private MailerInterface $mailer;
+    private UrlGeneratorInterface $urlGenerator;
+    private Logger $logger;
+
+    public function __construct(EntityManagerInterface $entityManager, MailerInterface $mailer, UrlGeneratorInterface $urlGenerator, Logger $logger) {
+        $this->entityManager = $entityManager;
+        $this->mailer = $mailer;
+        $this->urlGenerator = $urlGenerator;
+        $this->logger = $logger;
+    }
+
+    /**
+     * Listen to login success event from Lexik JWT
+     * @param AuthenticationSuccessEvent $event
+     * @throws RandomException
+     */
+    #[AsEventListener(event: 'lexik_jwt_authentication.on_authentication_success')]
+    public function onLexikJwtAuthenticationOnAuthenticationSuccess(AuthenticationSuccessEvent $event): void
+    {
+        $user = $event->getUser();
+        if (!$user instanceof User) {
+            return;
+        }
+
+        $userAgent = $_SERVER['HTTP_USER_AGENT'] ?? 'unknown';
+        $ipAddress = $_SERVER['REMOTE_ADDR'] ?? 'unknown';
+
+        $loginAttempt = new LoginAttempt();
+        $loginAttempt->setUserAgent($userAgent);
+        $loginAttempt->setIpAddress($ipAddress);
+        $loginAttempt->setUser($user);
+        $loginAttempt->setIpDetails($this->fetchIpDetails($ipAddress));
+        $loginAttempt->setSuccessful(true);
+        $loginAttempt->setTimestamp(new \DateTime());
+        $loginAttempt->setUniqueId($this->generateUniqueId());
+
+        // Calculate the similarity score
+        // If the IP address is localhost, set the similarity score to 2.0
+        if ($ipAddress == '::1' || $ipAddress == '127.0.0.1') {
+            $loginAttempt->setVerified(true);
+            $similarityScore = 2.0;
+        } else {
+            $similarityScore = $this->calculateSimilarityScore($loginAttempt);
+        }
+        $loginAttempt->setSimilarityScore($similarityScore);
+
+        if ($this->isSuspiciousAttempt($similarityScore) && !$this->findRecentVerifiedAttempt($user, $ipAddress, $userAgent)) {
+            $loginAttempt->setVerified(false);
+            $this->logger->debug('Suspicious login attempt, sending user approval email.');
+            try {
+                $this->sendApprovalEmail($loginAttempt);
+            } catch (TransportExceptionInterface $e) {
+                $newData = [
+                    'status' => 'error',
+                    'message' => 'Failed to send approval email. Please try again later.'
+                ];
+                $this->logger->error('Failed to send approval email: ' . $e->getMessage());
+                $event->setData($newData);
+                $event->stopPropagation();
+            }
+
+            $newData = [ // Prevents auto login
+                'status' => 'error',
+                'message' => 'Your login attempt is under verification. Please check your email for approval.'
+            ]; // still returns 200, cant seem to override
+
+            $event->setData($newData);
+            $event->stopPropagation();
+        } else {
+            // Get the last RefreshToken for the user's email address
+            $refreshToken = $this->entityManager->getRepository(RefreshToken::class)->findOneBy(
+                ['username' => $user->getEmail()],
+                ['valid' => 'DESC']
+            );
+
+            if ($refreshToken) {
+                $loginAttempt->setRefreshToken($refreshToken);
+            }
+            $loginAttempt->setVerified(true);
+        }
+
+        $this->entityManager->persist($loginAttempt);
+        $this->entityManager->flush();
+    }
+
+
+    /**
+     * Listen to login failure event from Symfony
+     * @param LoginFailureEvent $event
+     * @throws RandomException
+     */
+    #[AsEventListener(event: 'Symfony\Component\Security\Http\Event\LoginFailureEvent')]
+    public function onLoginFailure(LoginFailureEvent $event): void
+    {
+        if ($event->getPassport() === null || $event->getPassport()->getUser() === null) {
+            return; // Check if the passport is null, otherwise frontend has error when refreshing token
+        }
+
+        $userAgent = $_SERVER['HTTP_USER_AGENT'] ?? 'unknown';
+        $ipAddress = $_SERVER['REMOTE_ADDR'] ?? 'unknown';
+
+        $loginAttempt = new LoginAttempt();
+        $loginAttempt->setUserAgent($userAgent);
+        $loginAttempt->setIpAddress($ipAddress);
+        $loginAttempt->setUser($event->getPassport()->getUser());
+        $loginAttempt->setIpDetails($this->fetchIpDetails($ipAddress));
+        $loginAttempt->setSuccessful(false);
+        $loginAttempt->setTimestamp(new \DateTime());
+        $loginAttempt->setUniqueId($this->generateUniqueId());
+
+        $similarityScore = $this->calculateSimilarityScore($loginAttempt);
+        $loginAttempt->setSimilarityScore($similarityScore);
+
+        if ($this->isSuspiciousAttempt($similarityScore)) {
+            $loginAttempt->setVerified(false);
+            $this->logger->debug('Suspicious login attempt on failure, sending user notification email.');
+            try {
+                $this->sendFailureNotificationEmail($loginAttempt);
+            } catch (TransportExceptionInterface $e) {
+                $this->logger->error('Failed to send notification email: ' . $e->getMessage());
+            }
+        }
+
+        $this->entityManager->persist($loginAttempt);
+        $this->entityManager->flush();
+    }
+
+    /**
+     * Fetch IP details using ipinfo.io API
+     * @param string $ipAddress
+     * @return array
+     */
+    private function fetchIpDetails(string $ipAddress): array
+    {
+        if ($ipAddress === '::1' || $ipAddress === '127.0.0.1') {
+            return ['location' => 'localhost'];
+        }
+        if (empty($ipAddress) || $ipAddress === 'unknown') {
+            return ['location' => 'unknown'];
+        }
+
+        $url = 'https://ipinfo.io/' . $ipAddress . '?token=' . $_ENV['IPINFO_API_KEY'];
+        $response = file_get_contents($url);
+        return json_decode($response, true);
+    }
+
+    /**
+     * Check if the login attempt is suspicious based on threshold and similarity score
+     * @param float $similarityScore
+     * @return bool
+     */
+    private function isSuspiciousAttempt(float $similarityScore) : bool {
+        $threshold = 1.5; // similarity threshold
+        return $similarityScore < $threshold; // If the similarity score is less than threshold, it is suspicious
+    }
+
+    /**
+     * TODO : Not yet implemented
+     * @param string $ipAddress
+     * @return bool
+     */
+    private function isProxyOrVpn(string $ipAddress): bool
+    {
+        return false; // Placeholder
+    }
+
+    /**
+     * Calculate similarity score between new attempt and a previous attempt
+     * @param LoginAttempt $newAttempt
+     * @param LoginAttempt $previousAttempt
+     * @return float
+     */
+    private function calculateSimilarity(LoginAttempt $newAttempt, LoginAttempt $previousAttempt): float
+    {
+        $score = 0; // base
+        $totalWeight = 6; // Number of attrs to compare
+
+        // Compare UAs using similarity function (levenstein formula)
+        if ($this->isSimilarUserAgent($newAttempt->getUserAgent(), $previousAttempt->getUserAgent())) {
+            $score += 1;
+        }
+
+        // Compare ips
+        if ($newAttempt->getIpAddress() === $previousAttempt->getIpAddress()) {
+            $score += 1;
+        }
+
+        // Compare location details
+        $newDetails = $newAttempt->getIpDetails();
+        $previousDetails = $previousAttempt->getIpDetails();
+
+        if (!isset($newDetails['city']) || !isset($previousDetails['city'])) {
+            return 0.0;
+        }
+
+        if ($newDetails['city'] === $previousDetails['city']) {
+            $score += 0.5;
+        }
+        if ($newDetails['region'] === $previousDetails['region']) {
+            $score += 0.5;
+        }
+        if ($newDetails['country'] === $previousDetails['country']) {
+            $score += 1;
+        }
+
+        // Compare ISP
+        if ($newDetails['org'] === $previousDetails['org']) {
+            $score += 1;
+        }
+
+        // Compare distance using Haversine
+        $distance = $this->calculateHaversineDistance($newDetails['loc'], $previousDetails['loc']);
+        if ($distance < 50) { // threshold distance in kilometers
+            $score += 1;
+        }
+
+        return $score / $totalWeight;
+    }
+
+    /**
+     * Calculates total similarity score between new attempt and previous attempts
+     * @param LoginAttempt $newAttempt
+     * @return float
+     */
+    private function calculateSimilarityScore(LoginAttempt $newAttempt): float
+    {
+        $score = 0; // base
+
+        $user = $newAttempt->getUser();
+        $previousAttempts = $user->getLoginAttempts();
+
+        foreach ($previousAttempts as $attempt) {
+            if ($attempt->getIpAddress() == '::1' || $attempt->getIpAddress() == '127.0.0.1') {
+                continue;
+            }
+            if (isset($attempt->getIpDetails()['location']) && $attempt->getIpDetails()['location'] == 'localhost') {
+                continue; // No need to check localhost IPs
+            }
+            if (!isset($attempt->getIpDetails()['city'])) {
+                continue; // Most likely an error if not set
+            }
+            if (!$attempt->isVerified() && !$attempt->isSuccessful()) {
+                continue; // Don't compare with unverified or unsuccesful attempts
+            }
+            $score = max($score, $this->calculateSimilarity($newAttempt, $attempt));
+        }
+
+        return $score;
+    }
+
+    /**
+     * Check if user agent strings are similar using Levendstein distance function
+     * @param string $userAgent1
+     * @param string $userAgent2
+     * @return bool
+     */
+    private function isSimilarUserAgent(string $userAgent1, string $userAgent2): bool
+    {
+        return $this->calculateLevenshteinDistance($userAgent1, $userAgent2) < 20; // TODO : Change threshold after testing
+    }
+
+    /**
+     * Calculate Levenshtein distance between two strings
+     * @param string $str1
+     * @param string $str2
+     * @return int
+     */
+    private function calculateLevenshteinDistance(string $str1, string $str2): int
+    {
+        $len1 = strlen($str1);
+        $len2 = strlen($str2);
+
+        // matrix for levenstein
+        $matrix = [];
+        // initalise matrix
+        for ($i = 0; $i <= $len1; $i++) {
+            $matrix[$i][0] = $i;
+        }
+        for ($j = 0; $j <= $len2; $j++) {
+            $matrix[0][$j] = $j;
+        }
+
+        // Fill matrix
+        for ($i = 1; $i <= $len1; $i++) {
+            for ($j = 1; $j <= $len2; $j++) {
+                $cost = ($str1[$i - 1] === $str2[$j - 1]) ? 0 : 1;
+
+                $matrix[$i][$j] = min(
+                    $matrix[$i - 1][$j] + 1,          // deletion
+                    $matrix[$i][$j - 1] + 1,          // insertion
+                    $matrix[$i - 1][$j - 1] + $cost   // substitution
+                );
+            }
+        }
+//        $this->logger->debug('Levenshtein distance: ' . $matrix[$len1][$len2] . ' for ' . $str1 . ' and ' . $str2);
+        return $matrix[$len1][$len2];
+    }
+
+    /**
+     * Calculate Haversine distance between two locations
+     * @param string $loc1
+     * @param string $loc2
+     * @return float
+     */
+    private function calculateHaversineDistance(string $loc1, string $loc2): float
+    {
+        list($lat1, $lon1) = explode(',', $loc1); // Get lat longs from strings
+        list($lat2, $lon2) = explode(',', $loc2);
+
+        $earthRadius = 6371; // radius of earth in km
+
+        $dLat = deg2rad($lat2 - $lat1);
+        $dLon = deg2rad($lon2 - $lon1);
+
+        $a = sin($dLat / 2) * sin($dLat / 2) + cos(deg2rad($lat1)) * cos(deg2rad($lat2)) * sin($dLon / 2) * sin($dLon / 2);
+        $c = 2 * atan2(sqrt($a), sqrt(1 - $a));
+
+//        $this->logger->alert('Haversine distance: ' . $earthRadius * $c . ' for ' . $loc1 . ' and ' . $loc2);
+        return $earthRadius * $c; // return distance between the 2 points in km
+    }
+
+    private function findRecentVerifiedAttempt(User $user, string $userAgent, string $ipAddress): ?LoginAttempt
+    {
+        $attempt = $this->entityManager->getRepository(LoginAttempt::class)->findRecentVerifiedAttempt($user, $ipAddress, $userAgent);
+        if ($attempt) {
+            $this->logger->alert('Found recent verified attempt for user: ' . $user->getEmail());
+            return $attempt;
+        }
+
+        $this->logger->alert('No recent verified attempt found for user: ' . $user->getEmail());
+        return null;
+    }
+
+    /**
+     * Send user an email to approve the login attempt
+     * @param LoginAttempt $loginAttempt
+     * @throws TransportExceptionInterface
+     */
+    private function sendApprovalEmail(LoginAttempt $loginAttempt): void
+    {
+        $user = $loginAttempt->getUser();
+        $approvalUrl = $this->urlGenerator->generate('login_approval', [
+            'id' => $loginAttempt->getUniqueId()
+        ], UrlGeneratorInterface::ABSOLUTE_URL);
+
+        $email = (new Email()) // TODO : Change to templated email
+            ->from('calid@zm-it.co.uk')
+            ->to($user->getEmail())
+            ->subject('Approve Your Login Attempt')
+            ->text("Please approve your login attempt by clicking the following link: $approvalUrl");
+
+        $this->mailer->send($email);
+    }
+
+    // TODO : Finish implementing this
+    private function sendFailureNotificationEmail(LoginAttempt $loginAttempt): void
+    {
+        $user = $loginAttempt->getUser();
+//        $notificationUrl = $this->urlGenerator->generate('login_notification', [
+//            'id' => $loginAttempt->getUniqueId()
+//        ], UrlGeneratorInterface::ABSOLUTE_URL);
+        $notificationUrl = $_ENV['VUE_APP_URL'] . '/account';
+
+        $email = (new Email())
+            ->from('calid@zm-it.co.uk')
+            ->to($user->getEmail())
+            ->subject('Failed Login Attempt Notification')
+            ->text("There was a failed login attempt on your account. Please check the details and notify us if it wasn't you: $notificationUrl");
+
+        $this->mailer->send($email);
+    }
+
+    /**
+     * Generate a unique id for the login attempt URL
+     * @return String
+     * @throws \Random\RandomException
+     */
+    private function generateUniqueId() : String {
+        $characters = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
+        $length = 12;
+        $randomId = '';
+        for ($i = 0; $i < $length; $i++) {
+            $randomId .= $characters[random_int(0, strlen($characters) - 1)];
+        }
+
+        return $randomId;
+    }
+}
