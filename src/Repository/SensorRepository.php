@@ -16,6 +16,39 @@ class SensorRepository extends ServiceEntityRepository
         parent::__construct($registry, Sensor::class);
     }
 
+    public function countOnlineSensorsForUser($userId){
+        return $this->createQueryBuilder('s')
+            ->select('count(s.id)')
+            ->where('s.user = :userId')
+            ->andWhere('s.status = :status')
+            ->setParameter('userId', $userId)
+            ->setParameter('status', 'online')
+            ->getQuery()
+            ->getSingleScalarResult();
+    }
+
+    public function countAlertSensorsForUser($userId) {
+        return $this->createQueryBuilder('s')
+            ->select('count(s.id)')
+            ->where('s.user = :userId')
+            ->andWhere('s.status = :status')
+            ->setParameter('userId', $userId)
+            ->setParameter('status', 'alert')
+            ->getQuery()
+            ->getSingleScalarResult();
+    }
+
+    public function countOfflineSensorsForUser($userId) {
+        return $this->createQueryBuilder('s')
+            ->select('count(s.id)')
+            ->where('s.user = :userId')
+            ->andWhere('s.status = :status')
+            ->setParameter('userId', $userId)
+            ->setParameter('status', 'offline')
+            ->getQuery()
+            ->getSingleScalarResult();
+    }
+
     //    /**
     //     * @return Sensor[] Returns an array of Sensor objects
     //     */

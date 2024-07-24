@@ -19,6 +19,14 @@ class EmailVerifier
     ) {
     }
 
+    /**
+     * Sends an email with a link to verify the user's email address.
+     * @param string $verifyEmailRouteName
+     * @param User $user
+     * @param TemplatedEmail $email
+     * @return void
+     * @throws \Symfony\Component\Mailer\Exception\TransportExceptionInterface
+     */
     public function sendEmailConfirmation(string $verifyEmailRouteName, User $user, TemplatedEmail $email): void
     {
         $signatureComponents = $this->verifyEmailHelper->generateSignature(
@@ -38,8 +46,12 @@ class EmailVerifier
         $this->mailer->send($email);
     }
 
+
     /**
-     * @throws VerifyEmailExceptionInterface
+     * Handles email verification.
+     * @param Request $request
+     * @param User $user
+     * @return void
      */
     public function handleEmailConfirmation(Request $request, User $user): void
     {

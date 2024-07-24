@@ -10,6 +10,11 @@ security:
                 class: App\Entity\User
                 property: email
     firewalls:
+        sensor_api:
+            pattern: ^/sensor/data/*
+            stateless: true
+            custom_authenticators:
+                - App\Security\SensorApiAuthenticator
         dev:
             pattern: ^/(_(profiler|wdt)|css|images|js)/
             security: false
@@ -21,18 +26,15 @@ security:
                 check_path: /api/login_check #same as the route configured in config/routes.yaml
                 success_handler: lexik_jwt_authentication.handler.authentication_success
                 failure_handler: lexik_jwt_authentication.handler.authentication_failure
-        refresh_jwt:
-            pattern: ^/api/token/refresh
-            stateless: true
-            refresh_jwt:
-                check_path: /api/token/refresh
         api:
             pattern: ^/api/*
+            entry_point: jwt
             stateless: true
             jwt: ~
+            refresh_jwt:
+                check_path: /api/token/refresh
         main:
             lazy: true
-            provider: app_user_provider
             form_login:
                 default_target_path: app_home
                 login_path: app_login
@@ -52,6 +54,7 @@ security:
         - { path: ^/api/(login|token/refresh|login_check), roles: PUBLIC_ACCESS }
         - { path: ^/api/docs, roles: PUBLIC_ACCESS }
         - { path: ^/api/, roles: IS_AUTHENTICATED_FULLY }
+        - { path: ^/data/, roles: IS_AUTHENTICATED_FULLY }
         # - { path: ^/admin, roles: ROLE_ADMIN }
         # - { path: ^/profile, roles: ROLE_USER }
 
