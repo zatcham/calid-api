@@ -14,7 +14,11 @@ use Symfony\Component\Routing\Attribute\Route;
 
 class SensorTagsApiController extends AbstractController
 {
-    // Create a tag
+    /*
+     * Create a tag
+     * @param Request $request
+     * @param EntityManagerInterface $em
+     */
     #[Route('/api/v1/tags/create', name: 'api.tag-create', methods: ['POST'])]
     public function createTag(Request $request, EntityManagerInterface $em): JsonResponse {
         $data = json_decode($request->getContent(), true);
@@ -31,7 +35,11 @@ class SensorTagsApiController extends AbstractController
         return new JsonResponse(['message' => 'Tag created', 'tag' => $tag], 201);
     }
 
-    // Add a tag to a sensor
+    /*
+     * Add a tag to a sensor
+     * @param Request $request
+     * @param EntityManagerInterface $em
+     */
     #[Route('/api/v1/sensor/tags/add', name: 'api.sensor-tags-add', methods: ['POST'])]
     public function addTagToSensor(Request $request, EntityManagerInterface $em) : JsonResponse {
         $data = json_decode($request->getContent(), true);
@@ -59,7 +67,11 @@ class SensorTagsApiController extends AbstractController
         return new JsonResponse(['message' => 'Tag added to sensor', 'sensor' => $sensor], 200);
     }
 
-    // Get all tags that belong to a user
+    /*
+     * Get a list of tags for the user
+     * @param Request $request
+     * @return JsonResponse
+     */
     #[Route('/api/v1/tags/list', name: 'api.tags-list', methods: ['GET'])]
     public function getUsersTags(Request $request) : JsonResponse {
         $user = $this->getUser();

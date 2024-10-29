@@ -19,7 +19,7 @@ class UserInfoController extends AbstractController
      * Get user's info
      * @return Response
      */
-    #[Route('/api/v1/user/info', name: 'api.user-info')]
+    #[Route('/api/v1/user/info', name: 'api.user.info', methods: ['GET'])]
     public function getUserInfo(): Response
     {
         $user = $this->getUser();
@@ -42,7 +42,7 @@ class UserInfoController extends AbstractController
      * @param Request $request
      * @return JsonResponse
      */
-    #[Route('/api/v1/user/address', name: 'api.user-address', methods: ['GET'])]
+    #[Route('/api/v1/user/address', name: 'api.user.address', methods: ['GET'])]
     public function getAddress(Request $request): JsonResponse {
         $user = $this->getUser();
         if (!$user) {
@@ -64,7 +64,7 @@ class UserInfoController extends AbstractController
      * @param EntityManagerInterface $em
      * @return Response
      */
-    #[Route('/api/v1/user/address/set', name: 'api.user-address-set', methods: ['POST'])]
+    #[Route('/api/v1/user/address/set', name: 'api.user.address.set', methods: ['POST'])]
     public function setAddress(Request $request, EntityManagerInterface $em): Response {
         $user = $this->getUser();
         if (!$user) {
@@ -98,7 +98,7 @@ class UserInfoController extends AbstractController
      * @param EntityManagerInterface $em
      * @return JsonResponse
      */
-    #[Route('/api/v1/user/info/set', name: 'api.user-info-set', methods: ['POST'])]
+    #[Route('/api/v1/user/info/set', name: 'api.user.info.set', methods: ['POST'])]
     public function setUserInfo(Request $request, EntityManagerInterface $em) : JsonResponse {
         $user = $this->getUser();
         if (!$user) {
