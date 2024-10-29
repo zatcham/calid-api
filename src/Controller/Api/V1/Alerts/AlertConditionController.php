@@ -24,6 +24,12 @@ class AlertConditionController extends AbstractController
         $this->sensorService = $sensorService;
     }
 
+    /**
+     * Get all alert conditions for the current user
+     * @param AlertConditionRepository $repository
+     * @param SerializerInterface $serializer
+     * @return Response
+     */
     #[Route('/api/v1/alert/condition/get-all', name: 'api.alert.condition.get-all', methods: ['GET'])]
     public function index(AlertConditionRepository $repository, SerializerInterface $serializer): Response
     {
@@ -40,6 +46,13 @@ class AlertConditionController extends AbstractController
         return new JsonResponse($data, 200);
     }
 
+    /**
+     * Create a new alert condition
+     * @param Request $request
+     * @param EntityManagerInterface $entityManager
+     * @param SerializerInterface $serializer
+     * @return Response
+     */
     #[Route('/api/v1/alert/condition/new', name: 'api.alert.condition.new', methods: ['POST'])]
     public function new(Request $request, EntityManagerInterface $entityManager, SerializerInterface $serializer): Response
     {
@@ -67,6 +80,12 @@ class AlertConditionController extends AbstractController
         return new JsonResponse($json, 201, [], true);
     }
 
+    /**
+     * Get a single alert condition
+     * @param AlertCondition $condition
+     * @param SerializerInterface $serializer
+     * @return Response
+     */
     #[Route('/api/v1/alert/condition/get/{id}', name: 'api.alert.condition.get', methods: ['GET'])]
     public function show(AlertCondition $condition, SerializerInterface $serializer): Response
     {
@@ -74,6 +93,14 @@ class AlertConditionController extends AbstractController
         return new JsonResponse($json, 200, [], true);
     }
 
+    /**
+     * Edit an alert condition
+     * @param Request $request
+     * @param AlertCondition $condition
+     * @param EntityManagerInterface $entityManager
+     * @param SerializerInterface $serializer
+     * @return Response
+     */
     #[Route('/api/v1/alert/condition/edit/{id}', name: 'api.alert.condition.edit', methods: ['PUT'])]
     public function edit(Request $request, AlertCondition $condition, EntityManagerInterface $entityManager, SerializerInterface $serializer): Response
     {
@@ -97,6 +124,12 @@ class AlertConditionController extends AbstractController
         return new JsonResponse($json, 200, [], true);
     }
 
+    /**
+     * Delete an alert condition
+     * @param AlertCondition $condition
+     * @param EntityManagerInterface $entityManager
+     * @return Response
+     */
     #[Route('/api/v1/alert/condition/delete/{id}', name: 'api.alert.condition.delete', methods: ['DELETE'])]
     public function delete(AlertCondition $condition, EntityManagerInterface $entityManager): Response
     {
@@ -106,6 +139,11 @@ class AlertConditionController extends AbstractController
         return new JsonResponse(null, 204);
     }
 
+    /**
+     * Convert an alert condition to an array
+     * @param AlertCondition $condition
+     * @return array
+     */
     protected function alertConditionToArray(AlertCondition $condition): array
     {
         return [

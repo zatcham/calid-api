@@ -5,6 +5,8 @@ namespace App\Controller;
 use App\Entity\LoginAttempt;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
@@ -33,5 +35,18 @@ class LoginApprovalController extends AbstractController
 
         // TODO : Is this the right path
         return $this->redirect($_ENV['VUE_APP_URL'] . '/signin');
+    }
+
+    #[Route('/api/v1/login/approval', name: 'api.login.approval', methods: ['POST'])]
+    public function postApprove(Request $request, EntityManagerInterface $em) {
+        $data = json_decode($request->getContent(), true);
+        $loginAttempt = $em->getRepository(LoginAttempt::class)->findOneBy(['uniqueId' => $data['id']]);
+        if (!$loginAttempt || $loginAttempt->isVerified()) {
+            return new JsonResponse(['message' => 'Login attempt not found'], 404);
+        }
+        $loginAttempt->setVerified(true);
+        $em->flush();
+        return new JsonResponse(['message' => 'Login attempt approved'], 200);
+
     }
 }
