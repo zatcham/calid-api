@@ -207,6 +207,7 @@
         }
 
         /**
+         * Returns the sensor alerts
          * @return Collection<int, SensorAlert>
          */
         public function getSensorAlerts(): Collection
@@ -214,6 +215,11 @@
             return $this->sensorAlerts;
         }
 
+        /**
+         * Add a sensor alert to the sensor
+         * @param SensorAlert $sensorAlert
+         * @return $this
+         */
         public function addSensorAlert(SensorAlert $sensorAlert): static
         {
             if (!$this->sensorAlerts->contains($sensorAlert)) {
@@ -224,6 +230,11 @@
             return $this;
         }
 
+        /**
+         * Remove a sensor alert from the sensor
+         * @param SensorAlert $sensorAlert
+         * @return $this
+         */
         public function removeSensorAlert(SensorAlert $sensorAlert): static
         {
             if ($this->sensorAlerts->removeElement($sensorAlert)) {
