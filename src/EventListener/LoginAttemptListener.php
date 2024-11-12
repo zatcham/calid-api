@@ -24,12 +24,21 @@ final class LoginAttemptListener
     private MailerInterface $mailer;
     private UrlGeneratorInterface $urlGenerator;
     private Logger $logger;
+    private array $allowList;
 
     public function __construct(EntityManagerInterface $entityManager, MailerInterface $mailer, UrlGeneratorInterface $urlGenerator, Logger $logger) {
         $this->entityManager = $entityManager;
         $this->mailer = $mailer;
         $this->urlGenerator = $urlGenerator;
         $this->logger = $logger;
+        $this->allowList = [
+            'localhost',
+            '::1/128',
+            '127.0.0.1/8',
+            '192.168.0.0/16',
+            '172.16.0.0/12',
+            '10.0.0.0/8',
+        ]; // TODO : This should have a config toggle for private networks, and allow addition of proxy server IP if necessary.
     }
 
     /**
@@ -155,9 +164,10 @@ final class LoginAttemptListener
      */
     private function fetchIpDetails(string $ipAddress): array
     {
-        if ($ipAddress === '::1' || $ipAddress === '127.0.0.1') {
-            return ['location' => 'localhost'];
+        if ($this->isIpAllowed($ipAddress)) {
+            return ['location' => 'allowed_list'];
         }
+
         if (empty($ipAddress) || $ipAddress === 'unknown') {
             return ['location' => 'unknown'];
         }
@@ -165,6 +175,57 @@ final class LoginAttemptListener
         $url = 'https://ipinfo.io/' . $ipAddress . '?token=' . $_ENV['IPINFO_API_KEY'];
         $response = file_get_contents($url);
         return json_decode($response, true);
+    }
+
+    public function isIpAllowed(string $ipOrHostname): bool
+    {
+        // Resolve hostname to IP address if necessary
+        if (filter_var($ipOrHostname, FILTER_VALIDATE_IP) === false) {
+            if ($ipOrHostname === 'localhost') {
+                return true;
+            }
+            $ipOrHostname = gethostbyname($ipOrHostname);
+        }
+
+        foreach ($this->allowList as $cidr) {
+            if ($this->cidrMatch($ipOrHostname, $cidr)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private function cidrMatch(string $ip, string $cidr): bool
+    {
+        $parts = explode('/', $cidr);
+        if (count($parts) !== 2) {
+            return false; // Invalid CIDR notation
+        }
+
+        list($subnet, $mask) = $parts;
+        $mask = (int) $mask;
+
+        if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
+            if ($mask < 0 || $mask > 32) {
+                return false; // Invalid mask for IPv4
+            }
+            $ip = ip2long($ip);
+            $subnet = ip2long($subnet);
+            $mask = ~((1 << (32 - $mask)) - 1);
+            return ($ip & $mask) === ($subnet & $mask);
+        }
+
+        if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6)) {
+            if ($mask < 0 || $mask > 128) {
+                return false; // Invalid mask for IPv6
+            }
+            $ip = inet_pton($ip);
+            $subnet = inet_pton($subnet);
+            $mask = str_repeat(chr(0xff), $mask / 8) . str_repeat(chr(0), 16 - $mask / 8);
+            return ($ip & $mask) === ($subnet & $mask);
+        }
+
+        return false;
     }
 
     /**
@@ -253,8 +314,11 @@ final class LoginAttemptListener
         $previousAttempts = $user->getLoginAttempts();
 
         foreach ($previousAttempts as $attempt) {
-            if ($attempt->getIpAddress() == '::1' || $attempt->getIpAddress() == '127.0.0.1') {
+            if ($attempt->getIpAddress() === $newAttempt->getIpAddress()) {
                 continue;
+            }
+            if ($this->isIpAllowed($attempt->getIpAddress())) {
+                continue; // No need to check allowed IPs
             }
             if (isset($attempt->getIpDetails()['location']) && $attempt->getIpDetails()['location'] == 'localhost') {
                 continue; // No need to check localhost IPs
@@ -362,9 +426,11 @@ final class LoginAttemptListener
     private function sendApprovalEmail(LoginAttempt $loginAttempt): void
     {
         $user = $loginAttempt->getUser();
-        $approvalUrl = $this->urlGenerator->generate('login_approval', [
-            'id' => $loginAttempt->getUniqueId()
-        ], UrlGeneratorInterface::ABSOLUTE_URL);
+//        $approvalUrl = $this->urlGenerator->generate('login_approval', [
+//            'id' => $loginAttempt->getUniqueId()
+//        ], UrlGeneratorInterface::ABSOLUTE_URL); // TODO : If API subdomain, use this method else
+
+        $approvalUrl = $_ENV['VUE_APP_URL'] . '/login/approval/' . $loginAttempt->getUniqueId();
 
         $email = (new Email()) // TODO : Change to templated email
             ->from('calid@zm-it.co.uk')
