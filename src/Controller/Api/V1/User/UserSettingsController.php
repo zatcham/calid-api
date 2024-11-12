@@ -38,6 +38,7 @@ class UserSettingsController extends AbstractController
             'notify_by_email' => $userSettings->isNotifyAlertsByEmail() ?? false,
             'notify_by_sms' => $userSettings->isNotifyBySms() ?? false,
             'notify_by_push' => $userSettings->isNotifyAlertsByPush() ?? false,
+            'get_started_shown' => $userSettings->isGetStartedShown() ?? false,
         ];
         return new JsonResponse($data, 200);
     }
@@ -65,6 +66,7 @@ class UserSettingsController extends AbstractController
             'notify_by_email' => ['setter' => 'setNotifyAlertsByEmail', 'getter' => 'isNotifyAlertsByEmail', 'type' => 'bool'],
             'notify_by_sms' => ['setter' => 'setNotifyBySms', 'getter' => 'isNotifyBySms', 'type' => 'bool'],
             'notify_by_push' => ['setter' => 'setNotifyAlertsByPush', 'getter' => 'isNotifyAlertsByPush', 'type' => 'bool'],
+            'get_started_shown' => ['setter' => 'setGetStartedShown', 'getter' => 'isGetStartedShown', 'type' => 'bool'],
         ];
 
         $changesMade = false;

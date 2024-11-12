@@ -31,6 +31,9 @@ class UserSettings
     #[ORM\Column]
     private ?bool $notify_by_sms = null;
 
+    #[ORM\Column]
+    private ?bool $get_started_shown = null;
+
     public function getId(): ?int
     {
         return $this->id;
@@ -104,6 +107,18 @@ class UserSettings
     public function setNotifyBySms(bool $notify_by_sms): static
     {
         $this->notify_by_sms = $notify_by_sms;
+
+        return $this;
+    }
+
+    public function isGetStartedShown(): ?bool
+    {
+        return $this->get_started_shown;
+    }
+
+    public function setGetStartedShown(bool $get_started_shown): static
+    {
+        $this->get_started_shown = $get_started_shown;
 
         return $this;
     }
