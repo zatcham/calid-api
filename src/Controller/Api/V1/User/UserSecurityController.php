@@ -84,9 +84,16 @@ class UserSecurityController extends AbstractController
         // Remove the refresh token association from login attempt as otherwise we will have a constraint issue
         $refreshToken = $loginAttempt->getRefreshToken();
         if ($refreshToken) {
-            $loginAttempt->setRefreshToken(null);
-            $loginAttempt->setRevoked(true);
-            $em->persist($loginAttempt);
+            $loginAttempts = $em->getRepository(LoginAttempt::class)->findBy(['refreshToken' => $refreshToken]);
+            foreach($loginAttempts as $attempt) {
+                $attempt->setRefreshToken(null);
+                $attempt->setRevoked(true);
+                $em->persist($attempt);
+            }
+//            $loginAttempt->setRefreshToken(null);
+//            $loginAttempt->setRevoked(true);
+//            $em->persist($loginAttempt);
+            $em->flush(); // Flush em before deleting token
 
             // We can now remove the refresh token
             $em->remove($refreshToken);
