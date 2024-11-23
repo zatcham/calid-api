@@ -33,8 +33,8 @@ class SensorRepository extends ServiceEntityRepository
             ->where('s.user = :userId')
             ->andWhere('s.status = :status')
             ->setParameter('userId', $userId)
-            ->setParameter('status', 'alert')
-            ->getQuery()
+            ->setParameter('status', 'alert-pending')
+            ->getQuery() // TODO : Rethink how we handle alerts, need to allow dismissal for 24 hrs etc, statuses, ..
             ->getSingleScalarResult();
     }
 

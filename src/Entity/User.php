@@ -77,6 +77,10 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     #[ORM\OneToMany(targetEntity: Notification::class, mappedBy: 'user')]
     private Collection $notifications;
 
+    #[ORM\OneToMany(targetEntity: AlertCondition::class, mappedBy: 'user')]
+    private Collection $alertConditions;
+
+
     public function __construct()
     {
         $this->sensors = new ArrayCollection();
@@ -298,6 +302,12 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
         return $this->loginAttempts;
     }
 
+    public function setLoginAttempts(Collection $loginAttempts): static
+    {
+        $this->loginAttempts = $loginAttempts;
+        return $this;
+    }
+
     public function addLoginAttempt(LoginAttempt $loginAttempt): static
     {
         if (!$this->loginAttempts->contains($loginAttempt)) {
@@ -356,6 +366,36 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
             // set the owning side to null (unless already changed)
             if ($notification->getUser() === $this) {
                 $notification->setUser(null);
+            }
+        }
+
+        return $this;
+    }
+
+    /**
+     * @return Collection<int, AlertCondition>
+     */
+    public function getAlertConditions(): Collection
+    {
+        return $this->alertConditions;
+    }
+
+    public function addAlertCondition(AlertCondition $alertCondition): static
+    {
+        if (!$this->alertConditions->contains($alertCondition)) {
+            $this->alertConditions->add($alertCondition);
+            $alertCondition->setUser($this);
+        }
+
+        return $this;
+    }
+
+    public function removeAlertCondition(AlertCondition $alertCondition): static
+    {
+        if ($this->alertConditions->removeElement($alertCondition)) {
+            // set the owning side to null (unless already changed)
+            if ($alertCondition->getUser() === $this) {
+                $alertCondition->setUser(null);
             }
         }
 

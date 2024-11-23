@@ -27,8 +27,6 @@ class SensorApiController extends AbstractController
         try {
             $data = json_decode($request->getContent(), true);
 
-            // TODO : Add logic to check sensor auth
-
             if (!$data || !is_array($data)) {
                 return new JsonResponse(['status' => 'error', 'message' => 'Invalid JSON data'], 400);
             }
