@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controller\Api\V1\User;
 
 use App\Repository\NotificationRepository;
+use App\Service\TelegramEnrollmentService;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -58,6 +59,20 @@ class UserNotificationController extends AbstractController
         $entityManager->flush();
 
         return new JsonResponse(['message' => 'Notification cleared successfully']);
+    }
+
+    #[Route('/api/v1/user/notify/telegram/enroll', name: 'api.user.notify.telegram-enroll', methods: ['POST'])]
+    public function notifyTelegramEnroll(EntityManagerInterface $entityManager, TelegramEnrollmentService $telegramEnrollmentService): JsonResponse
+    {
+        $user = $this->getUser();
+
+        if (!$user) {
+            return new JsonResponse(['message' => 'Not authorized'], 403);
+        }
+
+        $link = $telegramEnrollmentService->enrollUser($user);
+
+        return new JsonResponse(['message' => 'success', 'link' => $link], Response::HTTP_OK);
     }
 
 }
