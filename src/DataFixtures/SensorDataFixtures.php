@@ -4,6 +4,7 @@
 
 namespace App\DataFixtures;
 
+use App\Service\SensorAlertService;
 use Doctrine\Bundle\FixturesBundle\Fixture;
 use Doctrine\Persistence\ObjectManager;
 use App\Service\InfluxDBService;
@@ -11,10 +12,12 @@ use App\Service\InfluxDBService;
 class SensorDataFixtures extends Fixture
 {
     private InfluxDBService $influxDBService;
+    private SensorAlertService $alertService;
 
-    public function __construct(InfluxDBService $influxDBService)
+    public function __construct(InfluxDBService $influxDBService, SensorAlertService $alertService)
     {
         $this->influxDBService = $influxDBService;
+        $this->alertService = $alertService;
     }
 
 
@@ -27,7 +30,7 @@ class SensorDataFixtures extends Fixture
     public function load(ObjectManager $manager)
     {
         $iterator = 10; // Number of data points to add
-        $sensorIds = ['sensor-1234', 'yYHbMhXfidw6']; // Add sensor IDs to this array
+        $sensorIds = ['qBj78fR6ORls', 'yYHbMhXfidw6']; // Add sensor IDs to this array
         $now = new \DateTime();
         $past24Hours = new \DateTime('-24 hours'); // Best way i could think of to generate random timestamps in past 24h
         for ($i = 0; $i < $iterator; $i++) {
@@ -63,8 +66,10 @@ class SensorDataFixtures extends Fixture
                     'time' => $randomTimestamp->format('Y-m-d H:i:s') // Will be converted into Ns in the service
                 ]
             ];
-            echo("Writing data points : " . json_encode($pointData) . "\n" . json_encode($pointData2) . "\n");
+//            echo("Writing data points : " . json_encode($pointData) . "\n" . json_encode($pointData2) . "\n");
             try {
+                $this->alertService->checkAndTriggerAlert($pointData[0]['tags']['sensor_id'], $pointData[0]['tags']['data_type'], $pointData[0]['fields']['value']);
+                $this->alertService->checkAndTriggerAlert($pointData2[0]['tags']['sensor_id'], $pointData2[0]['tags']['data_type'], $pointData2[0]['fields']['value']);
                 $this->influxDBService->writeData($pointData);
                 $this->influxDBService->writeData($pointData2);
             } catch (\Exception $e) {

@@ -59,18 +59,8 @@ class SensorStatsController extends AbstractController
      * @param SensorRepository $sensorRepository
      * @return int
      */
-    private function getAlertSensorCount(User $user): int {
-        $count = 0;
-        $usersSensors = $user->getSensors();
-        foreach ($usersSensors as $sensor) {
-            $alerts = $sensor->getSensorAlerts();
-            foreach ($alerts as $alert) {
-                if ($alert->getCreatedAt() > new \DateTime('-1 day')) {
-                    $count++;
-                }
-            }
-        }
-        return $count;
+    private function getAlertSensorCount(User $user, SensorRepository $sensorRepository): int {
+        return $sensorRepository->countAlertSensorsForUser($user->getId());
     }
 
     /**
