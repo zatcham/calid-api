@@ -1,0 +1,40 @@
+<?php
+
+namespace App\EventListener;
+
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\RateLimiter\RateLimiterFactory;
+use Symfony\Component\HttpKernel\Event\RequestEvent;
+
+class RateLimitMiddleware
+{
+    private RateLimiterFactory $defaultLimiter;
+
+    public function __construct(RateLimiterFactory $defaultLimiter)
+    {
+        $this->defaultLimiter = $defaultLimiter;
+    }
+
+    public function onKernelRequest(RequestEvent $event) : void
+    {
+        $request = $event->getRequest();
+
+        // Skip local requests
+        if ($this->isLocalIp($request->getClientIp())) {
+            return;
+        }
+
+        if (strpos($request->getPathInfo(), '/api/v1') === 0) {
+            $limiter = $this->defaultLimiter->create($request->getClientIp());
+            if (!$limiter->consume()->isAccepted()) {
+                $event->setResponse(new JsonResponse(['error' => 'Too many requests'], 429));
+            }
+        }
+    }
+
+    protected function isLocalIp(string $ip): bool
+    {
+        return filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false;
+    }
+
+}
