@@ -46,4 +46,12 @@ services:
               credentials:
                   key: '%env(resolve:S3_ACCESS_KEY_ID)%'
                   secret: '%env(resolve:S3_SECRET_ACCESS_KEY)%'
+    App\Controller\Api\V1\SignUpController:
+        arguments:
+            $entityManager: '@doctrine.orm.entity_manager'
+            $passwordHasher: '@security.user_password_hasher'
+            $validator: '@validator'
+    App\EventListener\RateLimitMiddleware:
+        tags:
+            - { name: 'kernel.event_listener', event: 'kernel.request', method: 'onKernelRequest', priority: 10 }
 
