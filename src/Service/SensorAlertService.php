@@ -93,14 +93,15 @@ class SensorAlertService
         $alert = new SensorAlert();
         $alert->setSensor($sensor);
         $alert->setMessage(sprintf(
-            'Sensor %s has value %f which is %s threshold %f',
+            'Sensor %s has value %.2f which is %s threshold %f',
             $sensor->getName(),
-            number_format($lastValue, 2, '.', ''),
+            $lastValue,
             $condition->getCondition(),
             number_format($condition->getThreshold(), 2))
         );
         $alert->setCreatedAt(new DateTime());
         $alert->setAlertCondition($condition); // Triggered by
+        $this->entityManager->persist($alert);
 
         // TODO : This should be refactored into a seperate service for notifs as user might choose other options
         $notification = new Notification();
@@ -113,7 +114,6 @@ class SensorAlertService
         $notification->setUser($sensor->getUser());
 
         $this->entityManager->persist($notification);
-        $this->entityManager->persist($alert);
         $this->entityManager->flush();
 
         // Implement logic to notify the user
