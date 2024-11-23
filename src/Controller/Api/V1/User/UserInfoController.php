@@ -34,6 +34,7 @@ class UserInfoController extends AbstractController
         $userArray['last_name'] = $user->getLastName();
         $userArray['roles'] = $user->getRoles();
         $userArray['email'] = $user->getEmail();
+        $userArray['plan'] = $user->getPlan();
         return new JsonResponse($userArray, 200);
     }
 
@@ -47,6 +48,9 @@ class UserInfoController extends AbstractController
         $user = $this->getUser();
         if (!$user) {
             return new JsonResponse(['message' => 'Not authorized'], 403);
+        }
+        if (!$user->getAddress()) {
+            return new JsonResponse(['message' => 'No address found'], 404);
         }
 
         $userAddressArray = array();
