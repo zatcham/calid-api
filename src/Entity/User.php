@@ -80,6 +80,12 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     #[ORM\OneToMany(targetEntity: AlertCondition::class, mappedBy: 'user')]
     private Collection $alertConditions;
 
+    #[ORM\Column(type: 'string', length: 255, nullable: true)]
+    private ?string $telegramChatId;
+
+    #[ORM\Column(type: 'string', length: 255, nullable: true)]
+    private ?string $telegramEnrollmentCode;
+
 
     public function __construct()
     {
@@ -399,6 +405,28 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
             }
         }
 
+        return $this;
+    }
+
+    public function getTelegramChatId(): ?string
+    {
+        return $this->telegramChatId;
+    }
+
+    public function setTelegramChatId(string $telegramChatId): self
+    {
+        $this->telegramChatId = $telegramChatId;
+        return $this;
+    }
+
+    public function getTelegramEnrollmentCode(): ?string
+    {
+        return $this->telegramEnrollmentCode;
+    }
+
+    public function setTelegramEnrollmentCode(string $telegramEnrollmentCode): self
+    {
+        $this->telegramEnrollmentCode = $telegramEnrollmentCode;
         return $this;
     }
 }

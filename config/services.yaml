@@ -54,4 +54,16 @@ services:
     App\EventListener\RateLimitMiddleware:
         tags:
             - { name: 'kernel.event_listener', event: 'kernel.request', method: 'onKernelRequest', priority: 10 }
-
+    App\Service\TelegramEnrollmentService:
+        arguments:
+            $telegramBotUsername: '%env(resolve:TELEGRAM_BOT_USERNAME)%'
+    App\Controller\Api\V1\Webhook\TelegramWebhookController:
+        arguments:
+            $telegramBotToken: '%env(resolve:TELEGRAM_BOT_TOKEN)%'
+    App\Service\MqttSensorService:
+        arguments:
+            $host: '%env(MQTT_HOST)%'
+            $port: '%env(MQTT_PORT)%'
+            $username: '%env(MQTT_USERNAME)%'
+            $password: '%env(MQTT_PASSWORD)%'
+            $clientId: '%env(MQTT_CLIENT_ID)%'
