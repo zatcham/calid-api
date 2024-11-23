@@ -62,5 +62,11 @@ class SensorApiController extends AbstractController
         }
     }
 
+    #[Route('/sensor/heartbeat', name: 'api.sensor.heartbeat', methods: ['GET'])]
+    public function heartbeat(Request $request): JsonResponse
+    {
+        return new JsonResponse(['status' => 'success'], Response::HTTP_OK);
+    }
+
 
 }
