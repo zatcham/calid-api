@@ -4,6 +4,7 @@ namespace App\Controller\Api\V1\Sensors;
 use App\Entity\Sensor;
 use App\Service\InfluxDBService;
 use App\Service\S3StorageService;
+use App\Service\UnitConversionService;
 use DateTime;
 use Doctrine\ORM\EntityManagerInterface;
 use InfluxDB2\FluxTable;
@@ -26,17 +27,19 @@ class SensorInfluxController extends AbstractController
     private InfluxDBService $influxDBService;
     private LoggerInterface $logger;
     private S3StorageService $s3Service;
+    private UnitConversionService $unitConversionService;
 
     /**
      * SensorInfluxController constructor.
      * @param InfluxDBService $influxDBService
      * @param LoggerInterface $logger
      */
-    public function __construct(InfluxDBService $influxDBService, LoggerInterface $logger, S3StorageService $s3Service)
+    public function __construct(InfluxDBService $influxDBService, LoggerInterface $logger, S3StorageService $s3Service, UnitConversionService $unitConversionService)
     {
         $this->influxDBService = $influxDBService;
         $this->logger = $logger;
         $this->s3Service = $s3Service;
+        $this->unitConversionService = $unitConversionService;
     }
 
     /**
@@ -223,7 +226,7 @@ class SensorInfluxController extends AbstractController
      * @return JsonResponse
      */
     #[Route('/api/v1/sensor/data/latest', name: 'api.sensor.data-latest', methods: ['GET'])]
-    public function getLatestSensorData(Request $request, EntityManagerInterface $em): JsonResponse
+    public function getLatestSensorData(Request $request, EntityManagerInterface $em, UnitConversionService $unitConversionService): JsonResponse
     {
         try {
             $sensorId = $request->query->get('sensorId');
@@ -305,7 +308,7 @@ class SensorInfluxController extends AbstractController
         if ($format === 'csv') {
             // Create a temporary file
 //            $tempFilePath = tempnam(sys_get_temp_dir(), 'csv_');
-            $tempFilePath = 'files/' . uniqid('csv_') . '.csv';
+            $tempFilePath = 'files/' . uniqid('csv_', true) . '.csv';
             $output = fopen($tempFilePath, 'w');
 
             // Write header row
@@ -347,7 +350,7 @@ class SensorInfluxController extends AbstractController
             }
 
             // Write to temporary file
-            $tempFilePath = 'files/' . uniqid('xlsx_') . '.xlsx';
+            $tempFilePath = 'files/' . uniqid('xlsx_', true) . '.xlsx';
             $writer = new Xlsx($spreadsheet);
             $writer->save($tempFilePath);
         }
@@ -417,6 +420,7 @@ class SensorInfluxController extends AbstractController
     private function processSensorDataResponse($tables): array
     {
         $processedData = [];
+        $unitPreference = $this->getUser()->getUserSettings()->getUnits();
 
         $records = array_merge(...array_map(function ($table): array {
             return $table->records;
@@ -427,16 +431,21 @@ class SensorInfluxController extends AbstractController
         }, $records);
 
         foreach($values as $value) {
+            $unit = $value['unit'];
+            $data_type = $value['data_type'];
+            $dataValue = $value['_value'];
+            if ($unitPreference === 'imperial') {
+                $dataValue = $this->unitConversionService->convertToImperial($dataValue, $unit);
+                $unit = $this->unitConversionService->convertUnitToImperial($unit);
+            }
             $processedData[] = [
                 'time' => $value['_time'],
-                'data_type' => ucfirst($value['data_type']),
-                'unit' => ucfirst($value['unit']),
+                'data_type' => ucfirst($data_type),
+                'unit' => ucfirst($unit),
                 'sensor_id' => $value['sensor_id'],
-                'value' => $value['_value'],
+                'value' => $dataValue,
             ];
-
         }
-
         return $processedData;
     }
 }
