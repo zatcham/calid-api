@@ -73,9 +73,9 @@ class UserSecurityController extends AbstractController
         if (!$user) {
             return new JsonResponse(['message' => 'Unauthorized'], Response::HTTP_UNAUTHORIZED);
         }
-        $loginAttempt = $em->getRepository(LoginAttempt::class)->find($id);
+        $loginAttempt = $em->getRepository(LoginAttempt::class)->find($id['id']);
         if (!$loginAttempt) {
-            return new JsonResponse(['message' => 'Refresh token not found'], Response::HTTP_NOT_FOUND);
+            return new JsonResponse(['message' => 'Refresh token not found' . $id], Response::HTTP_NOT_FOUND);
         }
         if ($loginAttempt->getUser() !== $user) {
             return new JsonResponse(['message' => 'Unauthorized'], Response::HTTP_UNAUTHORIZED);
