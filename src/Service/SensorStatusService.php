@@ -28,10 +28,10 @@ class SensorStatusService
     public function updateSensorStatus(Sensor $sensor): void
     {
         $lastSeen = $this->influxDBService->getLastSeenFromInflux($sensor->getUniqueId());
-
-        if ($lastSeen === null) {
-            $sensor->setStatus('pending');
-        } else {
+            echo('Last seen: ' . $lastSeen . PHP_EOL);
+//        if ($lastSeen === null) {
+//            $sensor->setStatus('pending');
+//        } else {
             $now = new DateTime();
             if ($lastSeen === 'Not seen recently') {
                 $sensor->setStatus('offline');
@@ -44,14 +44,14 @@ class SensorStatusService
                 } else {
                     $sensor->setStatus('offline');
                 }
-            }
+//            }
 
         }
 
         $alerts = $this->alertRepository->findBy(['sensor' => $sensor]);
         foreach ($alerts as $alert) {
             if ($alert->getCreatedAt() >= (new DateTime())->sub(new DateInterval('P7D'))) {
-                $sensor->setStatus('alert');
+                $sensor->setStatus('alert-pending');
                 break;
             }
         }
