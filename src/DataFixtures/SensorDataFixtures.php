@@ -47,7 +47,7 @@ class SensorDataFixtures extends Fixture
                         'unit' => 'celcius',
                     ],
                     'fields' => [
-                        'value' => random_int(101, 301)/10
+                        'value' => (float)random_int(101, 301)/10
                     ],
                     'time' => $randomTimestamp->format('Y-m-d H:i:s') // Will be converted into Ns in the service
                 ]
@@ -61,7 +61,7 @@ class SensorDataFixtures extends Fixture
                         'unit' => 'percent',
                     ],
                     'fields' => [
-                        'value' => random_int(501, 952) / 10
+                        'value' => (float)random_int(501, 952) / 10
                     ],
                     'time' => $randomTimestamp->format('Y-m-d H:i:s') // Will be converted into Ns in the service
                 ]
