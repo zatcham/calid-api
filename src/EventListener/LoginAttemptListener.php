@@ -430,7 +430,7 @@ final class LoginAttemptListener
 //            'id' => $loginAttempt->getUniqueId()
 //        ], UrlGeneratorInterface::ABSOLUTE_URL); // TODO : If API subdomain, use this method else
 
-        $approvalUrl = $_ENV['VUE_APP_URL'] . '/login/approval/' . $loginAttempt->getUniqueId();
+        $approvalUrl = $_ENV['VUE_APP_URL'] . '/login/approval/?verify=' . $loginAttempt->getUniqueId();
 
         $email = (new Email()) // TODO : Change to templated email
             ->from('calid@zm-it.co.uk')
