@@ -75,6 +75,19 @@ class UserInfoController extends AbstractController
             return new JsonResponse(['message' => 'Not authorized'], 403);
         }
         $data = json_decode($request->getContent(), true);
+
+        if (json_last_error() !== JSON_ERROR_NONE) {
+            return new JsonResponse(['message' => 'Invalid JSON data'], 400);
+        }
+
+        if (!is_array($data)) {
+            return new JsonResponse(['message' => 'Invalid array'], 400);
+        }
+
+        if(!isset($data['address_line']) || !isset($data['city']) || !isset($data['country']) || !isset($data['post_code'])) {
+            return new JsonResponse(['message' => 'Missing required fields', 'data' => $data], 400);
+        }
+
         // Check if user already has an address, otherwise make them one
         $address = $user->getAddress();
         if ($address) {
