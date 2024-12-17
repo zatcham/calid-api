@@ -40,11 +40,18 @@ class LoginApprovalController extends AbstractController
     #[Route('/api/v1/login/approval', name: 'api.login.approval', methods: ['POST'])]
     public function postApprove(Request $request, EntityManagerInterface $em) {
         $data = json_decode($request->getContent(), true, 512, JSON_THROW_ON_ERROR);
-        if (!isset($data['id'])) {
-            return new JsonResponse(['message' => 'Missing id'], 400);
-        } else {
-            $id = $data['id'];
+        if (json_last_error() !== JSON_ERROR_NONE) {
+            return new JsonResponse(['message' => 'Invalid JSON data'], 400);
         }
+
+        if (!is_array($data)) {
+            return new JsonResponse(['message' => 'Invalid data format', 'data' => $data], 400);
+        }
+
+        if (!isset($data['id'])) {
+            return new JsonResponse(['message' => 'Missing id', 'data' => $data], 400);
+        }
+        $id = $data['id'];
         $loginAttempt = $em->getRepository(LoginAttempt::class)->findOneBy(['uniqueId' => $id]);
         if (!$loginAttempt || $loginAttempt->isVerified()) {
             return new JsonResponse(['message' => 'Login attempt not found'], 404);
