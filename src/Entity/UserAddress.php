@@ -25,6 +25,15 @@ class UserAddress
     #[ORM\Column(length: 255)]
     private ?string $postCode = null;
 
+    #[ORM\Column(length: 255, nullable: true)]
+    private ?string $county = null;
+
+    #[ORM\Column(length: 255, nullable: true)]
+    private ?string $companyName = null;
+
+    #[ORM\Column(length: 255, nullable: true)]
+    private ?string $vatNumber = null;
+
     public function getId(): ?int
     {
         return $this->id;
@@ -77,4 +86,42 @@ class UserAddress
 
         return $this;
     }
+
+    public function getCounty(): ?string
+    {
+        return $this->county;
+    }
+
+    public function setCounty(string $county): static
+    {
+        $this->county = $county;
+
+        return $this;
+    }
+
+    public function getCompanyName(): ?string
+    {
+        return $this->companyName;
+    }
+
+    public function setCompanyName(string $companyName): static
+    {
+        $this->companyName = $companyName;
+
+        return $this;
+    }
+
+    public function getVatNumber(): ?string
+    {
+        return $this->vatNumber;
+    }
+
+    public function setVatNumber(string $vatNumber): static
+    {
+        $this->vatNumber = $vatNumber;
+
+        return $this;
+    }
+
+
 }

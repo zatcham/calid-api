@@ -86,6 +86,11 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     #[ORM\Column(type: 'string', length: 255, nullable: true)]
     private ?string $telegramEnrollmentCode;
 
+    #[ORM\OneToManu(targetEntity: Subscription::class, mappedBy: 'user')]
+    private Collection $subscriptions;
+
+    #[ORM\Column(type: 'boolean')]
+    private bool $hasActiveSubscription = false;
 
     public function __construct()
     {
@@ -93,6 +98,8 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
         $this->sensorTags = new ArrayCollection();
         $this->loginAttempts = new ArrayCollection();
         $this->notifications = new ArrayCollection();
+        $this->alertConditions = new ArrayCollection();
+        $this->subscriptions = new ArrayCollection();
     }
 
     public function getId(): ?int
@@ -427,6 +434,44 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     public function setTelegramEnrollmentCode(string $telegramEnrollmentCode): self
     {
         $this->telegramEnrollmentCode = $telegramEnrollmentCode;
+        return $this;
+    }
+
+    public function getSubscriptions(): Collection
+    {
+        return $this->subscriptions;
+    }
+
+    public function addSubscription(Subscription $subscription): self
+    {
+        if (!$this->subscriptions->contains($subscription)) {
+            $this->subscriptions->add($subscription);
+            $subscription->setUser($this);
+        }
+
+        return $this;
+    }
+
+    public function removeSubscription(Subscription $subscription): self
+    {
+        if ($this->subscriptions->removeElement($subscription)) {
+            // set the owning side to null (unless already changed)
+            if ($subscription->getUser() === $this) {
+                $subscription->setUser(null);
+            }
+        }
+
+        return $this;
+    }
+
+    public function hasActiveSubscription(): bool
+    {
+        return $this->hasActiveSubscription;
+    }
+
+    public function setHasActiveSubscription(bool $hasActiveSubscription): self
+    {
+        $this->hasActiveSubscription = $hasActiveSubscription;
         return $this;
     }
 }
