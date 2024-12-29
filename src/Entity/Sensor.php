@@ -8,6 +8,7 @@
     use Doctrine\Common\Collections\Collection;
     use Doctrine\DBAL\Types\Types;
     use Doctrine\ORM\Mapping as ORM;
+    use Symfony\Component\Serializer\Annotation\Groups;
 
     #[ORM\Entity(repositoryClass: SensorRepository::class)]
     class Sensor
@@ -15,21 +16,25 @@
         #[ORM\Id]
         #[ORM\GeneratedValue]
         #[ORM\Column]
+        #[Groups(['sensor:read', 'alert_condition:read'])]
         private ?int $id = null;
 
         #[ORM\ManyToOne(inversedBy: 'sensors')]
         private ?User $user = null;
 
         #[ORM\Column(length: 255, nullable: true)]
+        #[Groups(['sensor:read', 'alert_condition:read'])]
         private ?string $name = null;
 
         #[ORM\Column(length: 20, unique: true)]
+        #[Groups(['sensor:read', 'alert_condition:read'])]
         private ?string $unique_id;
             // TODO
         #[ORM\Column(type: Types::GUID, nullable: true)]
         private ?string $uuid = null;
 
         #[ORM\Column(type: Types::ARRAY, nullable: true)]
+        #[Groups(['sensor:read'])]
         private ?array $data_types = null;
 
         #[ORM\Column(length: 255)]
