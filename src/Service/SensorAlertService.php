@@ -93,7 +93,7 @@ class SensorAlertService
         $alert = new SensorAlert();
         $alert->setSensor($sensor);
         $alert->setMessage(sprintf(
-            'Sensor %s has value %.2f which is %s threshold %f',
+            'Sensor %s has value %.2f which is %s threshold %.2f',
             $sensor->getName(),
             $lastValue,
             $condition->getCondition(),
@@ -103,7 +103,7 @@ class SensorAlertService
         $alert->setAlertCondition($condition); // Triggered by
         $this->entityManager->persist($alert);
 
-        // TODO : This should be refactored into a seperate service for notifs as user might choose other options
+        // TODO : This should be refactored into a seperate service for notifs as user might choose other options ; or do we broadcast all Notification objects to all set up channels?
         $notification = new Notification();
         $notification->setMessage($alert->getMessage());
         $notification->setCreatedAt(new \DateTimeImmutable());

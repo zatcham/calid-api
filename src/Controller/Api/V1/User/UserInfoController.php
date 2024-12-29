@@ -84,24 +84,38 @@ class UserInfoController extends AbstractController
             return new JsonResponse(['message' => 'Invalid array'], 400);
         }
 
-        if(!isset($data['address_line']) || !isset($data['city']) || !isset($data['country']) || !isset($data['post_code'])) {
+        if(!isset($data['address_line'], $data['city'], $data['country'], $data['post_code'], $data['county'])) {
             return new JsonResponse(['message' => 'Missing required fields', 'data' => $data], 400);
         }
 
-        // Check if user already has an address, otherwise make them one
+        // Check if user already has an address, otherwise make them one ; TODO : Address line 2
         $address = $user->getAddress();
         if ($address) {
             $address->setAddressLine($data['address_line']);
             $address->setCity($data['city']);
             $address->setCountry($data['country']);
+            $address->setCounty($data['county']);
             $address->setPostCode($data['post_code']);
+            if (isset($data['company_name'])) {
+                $address->setCompanyName($data['company_name']);
+                if (isset($data['vat_number'])) {
+                    $address->setVatNumber($data['vat_number']);
+                }
+            }
             $user->setAddress($address);
         } else {
             $userAddress = new UserAddress();
             $userAddress->setAddressLine($data['address_line']);
             $userAddress->setCity($data['city']);
             $userAddress->setCountry($data['country']);
+            $address->setCounty($data['county']);
             $userAddress->setPostCode($data['post_code']);
+            if (isset($data['company_name'])) {
+                $address->setCompanyName($data['company_name']);
+                if (isset($data['vat_number'])) {
+                    $address->setVatNumber($data['vat_number']);
+                }
+            }
             $user->setAddress($userAddress);
         }
         $em->persist($user);

@@ -26,7 +26,7 @@ class Notification
     private ?User $user = null;
 
     #[ORM\Column]
-    private ?bool $isGlobal = null;
+    private ?bool $isGlobal = false;
 
     #[ORM\Column(length: 255, nullable: true)]
     private ?string $icon = null;
