@@ -3,6 +3,7 @@
 
 namespace App\Controller\Api\V1\Alerts;
 
+use App\DTO\AlertConditionRequest;
 use App\Entity\Sensor;
 use App\Entity\AlertCondition;
 use App\Repository\AlertConditionRepository;
@@ -13,7 +14,9 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Component\Serializer\SerializerInterface;
+use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 class AlertConditionController extends AbstractController
 {
@@ -54,30 +57,101 @@ class AlertConditionController extends AbstractController
      * @return Response
      */
     #[Route('/api/v1/alert/condition/new', name: 'api.alert.condition.new', methods: ['POST'])]
-    public function new(Request $request, EntityManagerInterface $entityManager, SerializerInterface $serializer): Response
+    public function new(Request $request, EntityManagerInterface $entityManager, SerializerInterface $serializer, ValidatorInterface $validator): Response
     {
-        $data = json_decode($request->getContent(), true);
-        $condition = new AlertCondition();
+        try {
+            $user = $this->getUser();
+            if (!$user) {
+                throw new AccessDeniedException('User must be logged in');
+            }
 
-        // Assuming 'condition', 'threshold', 'sensors' fields in request body, TODO : Validate input
-        $condition->setCondition($data['condition']);
-        $condition->setThreshold($data['threshold']);
-        $condition->setEnabled($data['enabled'] ?? false);
-        $condition->setDataType($data['data_type'] ?? null);
-        $condition->setUser($this->getUser());
+            $alertRequest = $serializer->deserialize($request->getContent(), AlertConditionRequest::class, 'json');
 
-        foreach ($data['sensors'] as $sensorId) {
-            $sensor = $entityManager->getRepository(Sensor::class)->find($sensorId);
-            if ($sensor) {
+            $errors = $validator->validate($alertRequest);
+            if (count($errors) > 0) {
+                $errorMessages = [];
+                foreach ($errors as $error) {
+                    $errorMessages[] = $error->getMessage();
+                }
+                return new JsonResponse(['errors' => $errorMessages], Response::HTTP_BAD_REQUEST);
+            }
+
+            $sensorRepository = $entityManager->getRepository(Sensor::class);
+            $validSensors = [];
+            $invalidSensorIds = [];
+            $unauthorizedSensorIds = [];
+
+            foreach ($alertRequest->sensors as $sensorId) {
+                $sensor = $sensorRepository->find($sensorId);
+                if (!$sensor) {
+                    $invalidSensorIds[] = $sensorId;
+                    continue;
+                }
+
+                // Check if sensor belongs to user
+                if ($sensor->getUser() !== $user) {
+                    $unauthorizedSensorIds[] = $sensorId;
+                    continue;
+                }
+
+                $validSensors[] = $sensor;
+            }
+
+            if (!empty($invalidSensorIds) || !empty($unauthorizedSensorIds)) {
+                $errors = [];
+                if (!empty($invalidSensorIds)) {
+                    $errors['invalid_sensors'] = sprintf('Invalid sensor IDs: %s', implode(', ', $invalidSensorIds));
+                }
+                if (!empty($unauthorizedSensorIds)) {
+                    $errors['unauthorized_sensors'] = sprintf('You do not have access to sensors: %s', implode(', ', $unauthorizedSensorIds));
+                }
+                return new JsonResponse(['errors' => $errors], Response::HTTP_FORBIDDEN);
+            }
+
+            // Ensure at least one valid sensor remains
+            if (empty($validSensors)) {
+                return new JsonResponse([
+                    'errors' => ['sensors' => 'At least one valid sensor is required']
+                ], Response::HTTP_BAD_REQUEST);
+            }
+
+
+            $condition = new AlertCondition();
+            // Assuming 'condition', 'threshold', 'sensors' fields in request body
+            $condition->setCondition($alertRequest->condition);
+            $condition->setThreshold($alertRequest->getThreshold());
+            $condition->setEnabled($alertRequest->enabled);
+            $condition->setDataType($alertRequest->dataType);
+            $condition->setUser($this->getUser());
+
+            foreach ($validSensors as $sensor) {
                 $condition->addSensor($sensor);
             }
+
+            $entityManager->persist($condition);
+            $entityManager->flush();
+
+            $json = $serializer->serialize($condition, 'json', ['groups' => 'alert_condition:read']);
+            return new JsonResponse($json, 201, [], true);
+
+
+        } catch (AccessDeniedException $e) {
+            return new JsonResponse([
+                'errors' => ['auth' => $e->getMessage()]
+            ], Response::HTTP_FORBIDDEN);
         }
-
-        $entityManager->persist($condition);
-        $entityManager->flush();
-
-        $json = $serializer->serialize($condition, 'json', ['groups' => 'alert_condition:read']);
-        return new JsonResponse($json, 201, [], true);
+        catch (\JsonException $e) {
+            return new JsonResponse([
+                'errors' => ['json' => 'Invalid JSON format']
+            ], Response::HTTP_BAD_REQUEST);
+        } catch (\Exception $e) {
+            return new JsonResponse([
+                'errors' => [
+                    'server' => 'An unexpected error occurred',
+                    'debug' => $e->getMessage(),
+                    'trace' => $e->getTraceAsString()]
+            ], Response::HTTP_INTERNAL_SERVER_ERROR);
+        }
     }
 
     /**

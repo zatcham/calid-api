@@ -39,6 +39,7 @@ class AlertCondition
     private bool $enabled = true;
 
     #[ORM\Column(length: 255)]
+    #[Groups(['alert_condition:read'])]
     private ?string $data_type = null;
 
     public function __construct()
