@@ -13,23 +13,29 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Component\Serializer\SerializerInterface;
+use Symfony\Component\Uid\Uuid;
+use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 /**
  * API controller for managing sensors from frontend
  */
+#[Route('/api/v1/sensors', name: 'api.sensors.')]
 class SensorInfoController extends AbstractController
 {
 
-    public function __construct(private readonly InfluxDBService $influxDBService)
-    {
-    }
+    public function __construct(
+        private readonly InfluxDBService $influxDBService,
+        private readonly SerializerInterface $serializer,
+        private readonly ValidatorInterface $validator,
+    ) {}
 
     /**
      * List all sensors that belong to the current user
      * @return Response
      */
-    #[Route('/api/v1/sensors/list', name: 'api.sensors-list', methods: ['GET'])]
+    #[Route('/list', name: 'list', methods: ['GET'])]
     public function listAllSensors(): Response
     {
         $user = $this->getUser();
@@ -56,7 +62,7 @@ class SensorInfoController extends AbstractController
      * @return Response
      * @throws RandomException
      */
-    #[Route('/api/v1/sensor/new', name: 'api.sensor-new', methods: ['POST'])]
+    #[Route('/new', name: 'new', methods: ['POST'])]
     public function newSensor(EntityManagerInterface $em, Request $request, SerializerInterface $serializer): Response {
         $data = json_decode($request->getContent(), true);
         $newSensorName = $data['name'] ?? 'New Sensor';
@@ -80,7 +86,7 @@ class SensorInfoController extends AbstractController
      * @param string $unique_id
      * @return Response
      */
-    #[Route('/api/v1/sensor/delete/{unique_id}', name: 'api.sensor-delete', methods: ['DELETE'])]
+    #[Route('/delete/{unique_id}', name: 'delete', methods: ['DELETE'])]
     public function deleteSensor(EntityManagerInterface $em, string $unique_id): Response
     {
         $user = $this->getUser();
@@ -112,7 +118,7 @@ class SensorInfoController extends AbstractController
      * @param string $unique_id
      * @return Response
      */
-    #[Route('/api/v1/sensor/get/{unique_id}', name: 'api.sensor-get', methods: ['GET'])]
+    #[Route('/get/{unique_id}', name: 'get', methods: ['GET'])]
     public function getSensorByUniqueId(EntityManagerInterface $em, string $unique_id): Response
     {
         $user = $this->getUser();
@@ -139,7 +145,7 @@ class SensorInfoController extends AbstractController
      * @param string $unique_id
      * @return Response
      */
-    #[Route('/api/v1/sensor/update/{unique_id}', name: 'api.sensor-update', methods: ['POST'])]
+    #[Route('/update/{unique_id}', name: 'update', methods: ['POST'])]
     public function editSensor(Request $request, EntityManagerInterface $em, string $unique_id): Response {
         $user = $this->getUser();
         if (!$user) {
@@ -173,7 +179,7 @@ class SensorInfoController extends AbstractController
      * @param EntityManagerInterface $em
      * @return JsonResponse
      */
-    #[Route('/api/v1/sensor/last-seen/{unique_id}', name: 'api.sensor-last-seen', methods: ['GET'])]
+    #[Route('/last-seen/{unique_id}', name: 'last-seen', methods: ['GET'])]
     public function getLastSeen(string $unique_id, EntityManagerInterface $em): JsonResponse {
         // Check if logged in, unique ID is valid, sensor exists and belongs to user
         if (!$this->getUser()) {
@@ -199,7 +205,7 @@ class SensorInfoController extends AbstractController
      * @param EntityManagerInterface $em
      * @return JsonResponse
      */
-    #[Route('/api/v1/sensor/status/{unique_id}/{status}', name: 'api.sensor-status', methods: ['POST'])]
+    #[Route('/status/{unique_id}/{status}', name: 'status', methods: ['POST'])]
     public function updateSensorStatus(string $unique_id, string $status, EntityManagerInterface $em) : JsonResponse {
         $sensor = $em->getRepository(Sensor::class)->findOneBy(['unique_id' => $unique_id]); // Get sensor
         // Checks
@@ -223,6 +229,69 @@ class SensorInfoController extends AbstractController
         $em->persist($sensor);
         $em->flush();
         return new JsonResponse(['message' => 'Sensor status updated', 'sensor' => $unique_id, 'status' => $status], Response::HTTP_OK);
+    }
+
+    /**
+     * Generate a new API key for a sensor
+     * @param EntityManagerInterface $em
+     * @param string $unique_id
+     * @return JsonResponse
+     */
+    #[Route('/new-api-key/{unique_id}', name: 'new-api-key', methods: ['POST'])]
+    public function newApiKey(EntityManagerInterface $em, string $unique_id): JsonResponse {
+       try {
+           $sensor = $em->getRepository(Sensor::class)->findOneBy(['unique_id' => $unique_id]);
+              if (!$sensor) {
+                return new JsonResponse(['message' => 'Sensor not found'], Response::HTTP_NOT_FOUND);
+              }
+              $user = $this->getUser();
+              if (!$user) {
+                 throw new AccessDeniedException('User must be logged in');
+              }
+              if ($sensor->getUser() !== $user) {
+                  throw new AccessDeniedException('You do not have permission to modify this sensor');
+              }
+
+                $sensor->setApiKey($this->generateSensorId());
+
+       } catch (AccessDeniedException $e) {
+           return $this->json(['error' => $e->getMessage()], Response::HTTP_FORBIDDEN);
+       } catch (\Exception $e) {
+           return $this->json(['error' => 'Failed to remove tag from sensor'], Response::HTTP_INTERNAL_SERVER_ERROR);
+       }
+    }
+
+    /**
+     * Generate a new API key for a sensor
+     */
+    #[Route('/regenerate-key/{unique_id}', name: 'regenerate-key', methods: ['POST'])]
+    public function regenerateApiKey(EntityManagerInterface $em, string $unique_id): JsonResponse
+    {
+        try {
+            $sensor = $em->getRepository(Sensor::class)->findOneBy(['unique_id' => $unique_id]);
+            if (!$sensor) {
+                return new JsonResponse(['message' => 'Sensor not found'], Response::HTTP_NOT_FOUND);
+            }
+
+            $this->denyAccessUnlessGranted('SENSOR_EDIT', $sensor);
+
+            // Generate new API key using UUID
+            $newApiKey = Uuid::v4()->toRfc4122();
+            $sensor->setApiKey($newApiKey);
+
+            $em->persist($sensor);
+            $em->flush();
+
+            return new JsonResponse([
+                'message' => 'API key regenerated successfully',
+                'api_key' => $newApiKey
+            ], Response::HTTP_OK);
+
+        } catch (AccessDeniedException $e) {
+            return new JsonResponse(['message' => $e->getMessage()], Response::HTTP_FORBIDDEN);
+        } catch (\Exception $e) {
+            return new JsonResponse(['message' => 'An error occurred while regenerating the API key'], Response::HTTP_INTERNAL_SERVER_ERROR);
+        }
     }
 
     // Helper functions for this controller
@@ -257,6 +326,7 @@ class SensorInfoController extends AbstractController
         $newArray['unique_id'] = $sensor->getUniqueId();
         $newArray['data_types'] = $sensor->getDataTypes();
         $newArray['last_seen'] = $this->influxDBService->getLastSeenFromInflux($sensor->getUniqueId());
+        $newArray['api_key'] = $sensor->getApiKey();
         $tags = $sensor->getTags();
         $tagsArray = array();
         foreach ($tags as $tag) {
