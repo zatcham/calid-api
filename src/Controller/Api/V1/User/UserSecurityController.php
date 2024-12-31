@@ -2,22 +2,34 @@
 
 namespace App\Controller\Api\V1\User;
 
+use App\DTO\User\ChangePasswordDTO;
 use App\Entity\LoginAttempt;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Serializer\SerializerInterface;
+use Symfony\Component\Validator\Validator\ValidatorInterface;
 
+#[Route('/api/v1/user/security', name: 'api.user.security.')]
 class UserSecurityController extends AbstractController
 {
+
+    public function __construct(
+        private readonly UserPasswordHasherInterface $passwordHasher,
+        private readonly SerializerInterface $serializer,
+        private readonly ValidatorInterface $validator,
+    ) {
+    }
 
     /**
      * Get the last 5 login attempts for the current user
      * @return Response
      */
-    #[Route('/api/v1/user/security/login-attempts', name: 'api.user.security.login-attempts', methods: ['GET'])]
+    #[Route('/login-attempts', name: 'login-attempts', methods: ['GET'])]
     public function getLastLoginAttempts() : Response
     {
         $user = $this->getUser();
@@ -60,7 +72,7 @@ class UserSecurityController extends AbstractController
      * @param EntityManagerInterface $em
      * @return Response
      */
-    #[Route('/api/v1/user/security/revoke', name: 'api.user.security.revoke', methods: ['POST'])]
+    #[Route('/revoke', name: 'revoke-token', methods: ['POST'])]
     public function revokeRefreshToken(Request $request, EntityManagerInterface $em) : Response
     {
         $requestData = json_decode($request->getContent(), true); // Axios is sending data in JSON
@@ -102,6 +114,64 @@ class UserSecurityController extends AbstractController
             return new JsonResponse(['message' => 'Refresh token revoked'], Response::HTTP_OK);
         } else { // If a refresh token doesn't exist, 404 so frontend knows
             return new JsonResponse(['message' => 'Refresh token not found'], Response::HTTP_NOT_FOUND);
+        }
+    }
+
+    #[Route('/change-password', name: 'change-password', methods: ['POST'])]
+    public function changePassword(Request $request, EntityManagerInterface $em): JsonResponse {
+        try {
+            /** @var ChangePasswordDTO $passwordDTO */
+            $passwordDTO = $this->serializer->deserialize(
+                $request->getContent(),
+                ChangePasswordDTO::class,
+                'json'
+            );
+
+            $violations = $this->validator->validate($passwordDTO);
+            if (count($violations) > 0) {
+                $errors = [];
+                foreach ($violations as $violation) {
+                    $errors[$violation->getPropertyPath()] = $violation->getMessage();
+                }
+                return new JsonResponse(['errors' => $errors], Response::HTTP_BAD_REQUEST);
+            }
+
+            $user = $this->getUser();
+            if (!$user) {
+                return new JsonResponse(
+                    ['message' => 'User not found'],
+                    Response::HTTP_UNAUTHORIZED
+                );
+            }
+
+            // Verify current password
+            if (!$this->passwordHasher->isPasswordValid($user, $passwordDTO->currentPassword)) {
+                return new JsonResponse(
+                    ['message' => 'Current password is incorrect'],
+                    Response::HTTP_BAD_REQUEST
+                );
+            }
+
+            // Hash and set new password
+            $hashedPassword = $this->passwordHasher->hashPassword(
+                $user,
+                $passwordDTO->newPassword
+            );
+            $user->setPassword($hashedPassword);
+
+            $em->persist($user);
+            $em->flush();
+
+            return new JsonResponse(
+                ['message' => 'Password changed successfully'],
+                Response::HTTP_OK
+            );
+
+        } catch (\Exception $e) {
+            return new JsonResponse(
+                ['message' => 'An error occurred while changing the password'],
+                Response::HTTP_INTERNAL_SERVER_ERROR
+            );
         }
     }
 
