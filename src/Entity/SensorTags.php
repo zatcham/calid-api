@@ -6,6 +6,7 @@ use App\Repository\SensorTagsRepository;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
+use Symfony\Component\Serializer\Attribute\Groups;
 
 #[ORM\Entity(repositoryClass: SensorTagsRepository::class)]
 class SensorTags
@@ -16,6 +17,7 @@ class SensorTags
     private ?int $id = null;
 
     #[ORM\Column(length: 255)]
+    #[Groups(['tag:read'])]
     private ?string $name = null;
 
     #[ORM\ManyToOne(inversedBy: 'sensorTags')]
@@ -23,15 +25,18 @@ class SensorTags
     private ?User $user = null;
 
     #[ORM\Column(length: 255)]
+    #[Groups(['tag:read'])]
     private ?string $uniqueId = null;
 
     /**
      * @var Collection<int, Sensor>
      */
     #[ORM\ManyToMany(targetEntity: Sensor::class, mappedBy: 'tags')]
+    #[Groups(['tag:read'])]
     private Collection $sensors;
 
     #[ORM\Column]
+    #[Groups(['tag:read'])]
     private ?\DateTimeImmutable $createdAt = null;
 
     public function __construct()

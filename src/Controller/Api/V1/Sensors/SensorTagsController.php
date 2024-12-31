@@ -1,109 +1,251 @@
 <?php
 
+// src/Controller/Api/V1/Sensors/SensorTagsController.php
 namespace App\Controller\Api\V1\Sensors;
 
+use App\DTO\CreateTagRequest;
+use App\DTO\AddTagToSensorRequest;
+use App\DTO\UpdateTagRequest;
 use App\Entity\Sensor;
 use App\Entity\SensorTags;
+use App\Service\UniqueIdGenerator;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Serializer\SerializerInterface;
+use Symfony\Component\Validator\Validator\ValidatorInterface;
+use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 
-/**
- * API Controller for Sensor Tags. TODO : Complete
- */
 class SensorTagsController extends AbstractController
 {
-    /**
-     * Create a tag
-     * @param Request $request
-     * @param EntityManagerInterface $em
-     * @return JsonResponse
-     */
+    public function __construct(
+        private EntityManagerInterface $entityManager,
+        private SerializerInterface $serializer,
+        private ValidatorInterface $validator,
+        private UniqueIdGenerator $idGenerator
+    ) {}
+
     #[Route('/api/v1/tags/create', name: 'api.tag-create', methods: ['POST'])]
-    public function createTag(Request $request, EntityManagerInterface $em): JsonResponse {
-        $data = json_decode($request->getContent(), true);
-        $tagName = $data['name'];
-        if (!$tagName || empty($tagName)) { // TODO : Enough validiation?
-            return new JsonResponse(['message' => 'Tag name is required'], 400);
+    public function createTag(Request $request): JsonResponse
+    {
+        try {
+            $createTagRequest = $this->serializer->deserialize(
+                $request->getContent(),
+                CreateTagRequest::class,
+                'json'
+            );
+
+            $errors = $this->validator->validate($createTagRequest);
+            if (count($errors) > 0) {
+                return $this->json(['errors' => $errors], Response::HTTP_BAD_REQUEST);
+            }
+
+            $tag = new SensorTags();
+            $tag->setName($createTagRequest->name);
+            $tag->setUser($this->getUser());
+            $tag->setUniqueId($this->idGenerator->generate('tag'));
+
+            $this->entityManager->persist($tag);
+            $this->entityManager->flush();
+
+            return $this->json(
+                ['message' => 'Tag created', 'tag' => $tag],
+                Response::HTTP_CREATED,
+                [],
+                ['groups' => 'tag:read']
+            );
+        } catch (\Exception $e) {
+            return $this->json(['error' => 'Failed to create tag'], Response::HTTP_INTERNAL_SERVER_ERROR);
         }
-        $tag = new SensorTags();
-        $tag->setName($tagName);
-        $tag->setUser($this->getUser());
-        $tag->setUniqueId($this->generateTagId());
-        $em->persist($tag);
-        $em->flush();
-        return new JsonResponse(['message' => 'Tag created', 'tag' => $tag], 201);
     }
 
-    /**
-     * Add a tag to a sensor
-     * @param Request $request
-     * @param EntityManagerInterface $em
-     * @return JsonResponse
-     */
     #[Route('/api/v1/sensor/tags/add', name: 'api.sensor-tags-add', methods: ['POST'])]
-    public function addTagToSensor(Request $request, EntityManagerInterface $em) : JsonResponse {
-        $data = json_decode($request->getContent(), true);
-        $sensorId = $data['sensor_id']; // Actually unique ID of sensor
-        $tagId = $data['tag_id'];
-        $sensor = $em->getRepository(Sensor::class)->findOneBy(['unique_id' => $sensorId]);
-        $tag = $em->getRepository(SensorTags::class)->findOneBy(['uniqueId' => $tagId]); // Why did I use 2 different capitalisations?
+    public function addTagToSensor(Request $request): JsonResponse
+    {
+        try {
+            $addTagRequest = $this->serializer->deserialize(
+                $request->getContent(),
+                AddTagToSensorRequest::class,
+                'json'
+            );
 
-        if (!$sensor) {
-            return new JsonResponse(['message' => 'Sensor not found'], 404);
-        }
-        if (!$tag) {
-            return new JsonResponse(['message' => 'Tag not found'], 404);
-        }
-        if ($this->getUser() !== $sensor->getUser()) {
-            return new JsonResponse(['message' => 'Not authorized'], 403);
-        }
-        if ($this->getUser() !== $tag->getUser()) {
-            return new JsonResponse(['message' => 'Not authorized'], 403);
-        }
+            $errors = $this->validator->validate($addTagRequest);
+            if (count($errors) > 0) {
+                return $this->json(['errors' => $errors], Response::HTTP_BAD_REQUEST);
+            }
 
-        $sensor->addTag($tag);
-        $em->persist($sensor);
-        $em->flush();
-        return new JsonResponse(['message' => 'Tag added to sensor', 'sensor' => $sensor], 200);
+            $sensor = $this->entityManager->getRepository(Sensor::class)
+                ->findOneBy(['unique_id' => $addTagRequest->sensorId]);
+            $tag = $this->entityManager->getRepository(SensorTags::class)
+                ->findOneBy(['uniqueId' => $addTagRequest->tagId]);
+
+            if (!$sensor || !$tag) {
+                return $this->json(
+                    ['error' => !$sensor ? 'Sensor not found' : 'Tag not found'],
+                    Response::HTTP_NOT_FOUND
+                );
+            }
+
+            $this->validateOwnership($sensor, $tag);
+
+            $sensor->addTag($tag);
+            $this->entityManager->flush();
+
+            return $this->json(
+                ['message' => 'Tag added to sensor', 'sensor' => $sensor],
+                Response::HTTP_OK,
+                [],
+                ['groups' => 'sensor:read']
+            );
+        } catch (AccessDeniedException $e) {
+            return $this->json(['error' => $e->getMessage()], Response::HTTP_FORBIDDEN);
+        } catch (\Exception $e) {
+            return $this->json(['error' => 'Failed to add tag to sensor'], Response::HTTP_INTERNAL_SERVER_ERROR);
+        }
     }
 
-    /**
-     * Get all tags that belong to a user
-     * @param Request $request
-     * @return JsonResponse
-     */
     #[Route('/api/v1/tags/list', name: 'api.tags-list', methods: ['GET'])]
-    public function getUsersTags(Request $request) : JsonResponse {
+    public function getUsersTags(): JsonResponse
+    {
+        try {
+            $user = $this->getUser();
+            if (!$user) {
+                throw new AccessDeniedException('User must be authenticated');
+            }
+
+            $tags = $user->getSensorTags();
+            if ($tags->isEmpty()) {
+                return $this->json([], Response::HTTP_OK);
+            }
+
+            return $this->json(
+                $tags,
+                Response::HTTP_OK,
+                [],
+                ['groups' => 'tag:read']
+            );
+        } catch (AccessDeniedException $e) {
+            return $this->json(['error' => $e->getMessage()], Response::HTTP_FORBIDDEN);
+        } catch (\Exception $e) {
+            return $this->json(['error' => 'Failed to retrieve tags'], Response::HTTP_INTERNAL_SERVER_ERROR);
+        }
+    }
+
+    #[Route('/api/v1/tags/{id}', name: 'api.tag-delete', methods: ['DELETE'])]
+    public function deleteTag(string $id): JsonResponse
+    {
+        try {
+            $tag = $this->entityManager->getRepository(SensorTags::class)
+                ->findOneBy(['uniqueId' => $id]);
+
+            if (!$tag) {
+                return $this->json(['error' => 'Tag not found'], Response::HTTP_NOT_FOUND);
+            }
+
+            if ($tag->getUser() !== $this->getUser()) {
+                throw new AccessDeniedException('You do not have permission to delete this tag');
+            }
+
+            $this->entityManager->remove($tag);
+            $this->entityManager->flush();
+
+            return $this->json(null, Response::HTTP_NO_CONTENT);
+        } catch (AccessDeniedException $e) {
+            return $this->json(['error' => $e->getMessage()], Response::HTTP_FORBIDDEN);
+        } catch (\Exception $e) {
+            return $this->json(['error' => 'Failed to delete tag'], Response::HTTP_INTERNAL_SERVER_ERROR);
+        }
+    }
+
+    #[Route('/api/v1/tags/{id}', name: 'api.tag-update', methods: ['PUT'])]
+    public function updateTag(string $id, Request $request): JsonResponse
+    {
+        try {
+            $updateTagRequest = $this->serializer->deserialize(
+                $request->getContent(),
+                UpdateTagRequest::class,
+                'json'
+            );
+
+            $tag = $this->entityManager->getRepository(SensorTags::class)
+                ->findOneBy(['uniqueId' => $id]);
+
+            if (!$tag) {
+                return $this->json(['error' => 'Tag not found'], Response::HTTP_NOT_FOUND);
+            }
+
+            if ($tag->getUser() !== $this->getUser()) {
+                throw new AccessDeniedException('You do not have permission to update this tag');
+            }
+
+            $errors = $this->validator->validate($updateTagRequest);
+            if (count($errors) > 0) {
+                return $this->json(['errors' => $errors], Response::HTTP_BAD_REQUEST);
+            }
+
+            $tag->setName($updateTagRequest->name);
+            $this->entityManager->flush();
+
+            return $this->json(
+                $tag,
+                Response::HTTP_OK,
+                [],
+                ['groups' => 'tag:read']
+            );
+        } catch (AccessDeniedException $e) {
+            return $this->json(['error' => $e->getMessage()], Response::HTTP_FORBIDDEN);
+        } catch (\Exception $e) {
+            return $this->json(['error' => 'Failed to update tag'], Response::HTTP_INTERNAL_SERVER_ERROR);
+        }
+    }
+
+    #[Route('/api/v1/sensor/{sensorId}/tags/{tagId}', name: 'api.sensor-tag-remove', methods: ['DELETE'])]
+    public function removeTagFromSensor(string $sensorId, string $tagId): JsonResponse
+    {
+        try {
+            $sensor = $this->entityManager->getRepository(Sensor::class)
+                ->findOneBy(['unique_id' => $sensorId]);
+            $tag = $this->entityManager->getRepository(SensorTags::class)
+                ->findOneBy(['uniqueId' => $tagId]);
+
+            if (!$sensor || !$tag) {
+                return $this->json(
+                    ['error' => !$sensor ? 'Sensor not found' : 'Tag not found'],
+                    Response::HTTP_NOT_FOUND
+                );
+            }
+
+            $this->validateOwnership($sensor, $tag);
+
+            if (!$sensor->getTags()->contains($tag)) {
+                return $this->json(
+                    ['error' => 'This tag is not associated with this sensor'],
+                    Response::HTTP_BAD_REQUEST
+                );
+            }
+
+            $sensor->removeTag($tag);
+            $this->entityManager->flush();
+
+            return $this->json(null, Response::HTTP_NO_CONTENT);
+        } catch (AccessDeniedException $e) {
+            return $this->json(['error' => $e->getMessage()], Response::HTTP_FORBIDDEN);
+        } catch (\Exception $e) {
+            return $this->json(['error' => 'Failed to remove tag from sensor'], Response::HTTP_INTERNAL_SERVER_ERROR);
+        }
+    }
+
+    private function validateOwnership(Sensor $sensor, SensorTags $tag): void
+    {
         $user = $this->getUser();
-        if (!$user) {
-            return new JsonResponse(['message' => 'Not authorized'], 403);
+        if ($sensor->getUser() !== $user) {
+            throw new AccessDeniedException('You do not have permission to modify this sensor');
         }
-        $tags = $user->getSensorTags();
-        if (count($tags) === 0) {
-            return new JsonResponse(['message' => 'No tags found'], 404);
+        if ($tag->getUser() !== $user) {
+            throw new AccessDeniedException('You do not have permission to use this tag');
         }
-        $tagsArray = array();
-        foreach($tags as $tag) {
-            $tagArray['name'] = $tag->getName();
-            $tagArray['unique_id'] = $tag->getUniqueId();
-            $tagArray['created_at'] = $tag->getCreatedAt()->format('Y-m-d H:i:s');
-            $tagsArray[] = $tagArray;
-        }
-        return new JsonResponse($tagsArray, 200);
     }
-
-
-    // Helper functions
-
-    /**
-     * Generate an ID for the tag
-     * @return string
-     */
-    private function generateTagId(): string {
-        return uniqid('tag_', true); // Why do i not use this more
-    }
-
 }
