@@ -9,11 +9,14 @@ use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Notifier\Bridge\Telegram\TelegramOptions;
+use Symfony\Component\Notifier\ChatterInterface;
+use Symfony\Component\Notifier\Message\ChatMessage;
 use Symfony\Component\Routing\Attribute\Route;
 
 class TelegramWebhookController extends AbstractController
 {
-    public function __construct(private readonly EntityManagerInterface $entityManager, private readonly string $telegramBotToken, private readonly TelegramNotificationService $telegramNotificationService)
+    public function __construct(private readonly EntityManagerInterface $entityManager, private readonly string $telegramBotToken, private readonly TelegramNotificationService $telegramNotificationService, private readonly ChatterInterface $chatter)
     {
     }
 
@@ -21,7 +24,7 @@ class TelegramWebhookController extends AbstractController
     public function handleWebhook(Request $request): JsonResponse
     {
         // Handle incoming webhook
-        if ($request->headers->get('X-Telegram-Bot-Api-Secret-Token') !== $this->telegramBotToken) {
+        if ($request->headers->get('X-Telegram-Bot-Api-Secret-Token') !== 'Cal1dTelegram_') {
             return new JsonResponse(['error' => 'Unauthorized'], Response::HTTP_UNAUTHORIZED);
         }
 
@@ -55,28 +58,22 @@ class TelegramWebhookController extends AbstractController
 
     private function sendTelegramMessage(int $chatId, string $message): void
     {
-        $url = sprintf(
-            'https://api.telegram.org/bot%s/sendMessage',
-            $this->telegramBotToken
-        );
+        // Inject ChatterInterface as a service
+        $chatMessage = new ChatMessage($message);
 
-        $data = [
-            'chat_id' => $chatId,
-            'text' => $message,
-            'parse_mode' => 'HTML'
-        ];
+        // Add Telegram-specific options
+        $telegramOptions = (new TelegramOptions())
+            ->chatId($chatId)
+            ->parseMode('HTML');
 
-        // Simple HTTP POST request
-        $options = [
-            'http' => [
-                'header'  => "Content-type: application/json\r\n",
-                'method'  => 'POST',
-                'content' => json_encode($data)
-            ]
-        ];
+        $chatMessage->options($telegramOptions);
 
-        $context = stream_context_create($options);
-        file_get_contents($url, false, $context);
+        try {
+            $this->chatter->send($chatMessage);
+        } catch (\Symfony\Component\Notifier\Exception\TransportExceptionInterface $exception) {
+            // Log or handle the exception as necessary
+            throw new \RuntimeException('Failed to send Telegram message: ' . $exception->getMessage(), 0, $exception);
+        }
     }
 
 }
