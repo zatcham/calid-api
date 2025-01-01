@@ -42,6 +42,8 @@ class UserSubscriptionController extends AbstractController
             'startsAt' => $subscription->getStartsAt()?->format('Y-m-d H:i:s'),
             'endsAt' => $subscription->getEndsAt()?->format('Y-m-d H:i:s'),
             'cancelledAt' => $subscription->getCancelledAt()?->format('Y-m-d H:i:s'),
+            'nextBilledAt' => $subscription->getNextBilledAt()?->format('Y-m-d H:i:s'),
+            'lastBilledAt' => $subscription->getLastBilledAt()?->format('Y-m-d H:i:s'),
             'metadata' => $subscription->getMetadata(),
         ];
 
@@ -69,6 +71,8 @@ class UserSubscriptionController extends AbstractController
                 'startsAt' => $subscription->getStartsAt()?->format('Y-m-d H:i:s'),
                 'endsAt' => $subscription->getEndsAt()?->format('Y-m-d H:i:s'),
                 'cancelledAt' => $subscription->getCancelledAt()?->format('Y-m-d H:i:s'),
+                'nextBilledAt' => $subscription->getNextBilledAt()?->format('Y-m-d H:i:s'),
+                'lastBilledAt' => $subscription->getLastBilledAt()?->format('Y-m-d H:i:s'),
                 'metadata' => $subscription->getMetadata(),
             ];
         }

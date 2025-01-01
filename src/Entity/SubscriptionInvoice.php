@@ -32,7 +32,7 @@ class SubscriptionInvoice
     #[ORM\JoinColumn(nullable: true)]
     private ?User $user = null;
 
-    #[ORM\ManyToOne(targetEntity: Organisation::class)]
+    #[ORM\ManyToOne(targetEntity: Organisation::class, inversedBy: 'invoices')]
     #[ORM\JoinColumn(nullable: true)]
     private ?Organisation $organisation = null;
 

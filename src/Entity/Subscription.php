@@ -17,7 +17,7 @@ class Subscription
     #[ORM\Column(type: 'uuid')]
     private ?Uuid $id = null;
 
-    #[ORM\ManyToOne(targetEntity: User::class)]
+    #[ORM\ManyToOne(targetEntity: User::class, inversedBy: 'subscriptions')]
     #[ORM\JoinColumn(nullable: false)]
     private ?User $user = null;
 
@@ -46,8 +46,14 @@ class Subscription
     #[ORM\Column(type: 'datetime_immutable', nullable: true)]
     private ?\DateTimeImmutable $cancelledAt = null;
 
+    #[ORM\Column(type: 'datetime_immutable', nullable: true)]
+    private ?\DateTimeImmutable $lastBilledAt = null;
+
+    #[ORM\Column(type: 'datetime_immutable', nullable: true)]
+    private ?\DateTimeImmutable $nextBilledAt = null;
+
     #[ORM\Column(type: 'decimal', precision: 10, scale: 2)]
-    private float $amount;
+    private string $amount;
 
     #[ORM\Column(type: 'string', length: 3)]
     private string $currency = 'GBP';
@@ -200,6 +206,30 @@ class Subscription
     public function setOrganisation(?Organisation $organisation): static
     {
         $this->organisation = $organisation;
+
+        return $this;
+    }
+
+    public function getLastBilledAt(): ?\DateTimeInterface
+    {
+        return $this->lastBilledAt;
+    }
+
+    public function setLastBilledAt(\DateTimeInterface $lastBilledAt): static
+    {
+        $this->lastBilledAt = $lastBilledAt;
+
+        return $this;
+    }
+
+    public function getNextBilledAt(): ?\DateTimeInterface
+    {
+        return $this->nextBilledAt;
+    }
+
+    public function setNextBilledAt(\DateTimeInterface $nextBilledAt): static
+    {
+        $this->nextBilledAt = $nextBilledAt;
 
         return $this;
     }

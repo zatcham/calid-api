@@ -86,11 +86,14 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     #[ORM\Column(type: 'string', length: 255, nullable: true)]
     private ?string $telegramEnrollmentCode;
 
-    #[ORM\OneToManu(targetEntity: Subscription::class, mappedBy: 'user')]
+    #[ORM\OneToMany(targetEntity: Subscription::class, mappedBy: 'user', cascade: ['persist', 'remove'])]
     private Collection $subscriptions;
 
     #[ORM\Column(type: 'boolean')]
     private bool $hasActiveSubscription = false;
+
+    #[ORM\ManyToOne(targetEntity: Organisation::class, inversedBy: 'members')]
+    private ?Organisation $organisation = null;
 
     public function __construct()
     {
@@ -474,4 +477,17 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
         $this->hasActiveSubscription = $hasActiveSubscription;
         return $this;
     }
+
+    public function getOrganisation(): ?Organisation
+    {
+        return $this->organisation;
+    }
+
+    public function setOrganisation(?Organisation $organisation): self
+    {
+        $this->organisation = $organisation;
+        return $this;
+    }
+
+
 }
