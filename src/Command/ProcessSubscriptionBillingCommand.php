@@ -16,7 +16,7 @@ class ProcessSubscriptionBillingCommand extends Command
 
     protected function configure(): void
     {
-        $this->setName('app:process-subscription-billing')
+        $this->setName('app:subscriptions:process-billing')
             ->setDescription('Process subscription billing and generate invoices');
     }
 
