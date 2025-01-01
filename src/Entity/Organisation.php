@@ -20,10 +20,10 @@ class Organisation
     #[ORM\JoinColumn(nullable: false)]
     private ?User $billingContact = null;
 
-    #[ORM\OneToMany(targetEntity: User::class, mappedBy: 'organization')]
+    #[ORM\OneToMany(targetEntity: User::class, mappedBy: 'organisation')]
     private Collection $members;
 
-    #[ORM\OneToMany(targetEntity: SubscriptionInvoice::class, mappedBy: 'organization')]
+    #[ORM\OneToMany(targetEntity: SubscriptionInvoice::class, mappedBy: 'organisation')]
     private Collection $invoices;
 
     public function __construct()
