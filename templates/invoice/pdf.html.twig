@@ -1,0 +1,32 @@
+
+{% block body %}
+    <!DOCTYPE html>
+    <html>
+    <head>
+        <meta charset="UTF-8">
+        <title>Invoice #{{ invoice.invoiceNumber }}</title>
+        <style>
+            body { font-family: Arial, sans-serif; }
+            .invoice-header { margin-bottom: 40px; }
+            .invoice-details { margin-bottom: 30px; }
+            .amount { font-size: 24px; font-weight: bold; }
+        </style>
+    </head>
+    <body>
+    <div class="invoice-header">
+        <h1>Invoice #{{ invoice.invoiceNumber }}</h1>
+        <p>Date: {{ invoice.createdAt|date('F d, Y') }}</p>
+    </div>
+
+    <div class="invoice-details">
+        <h3>Billed To:</h3>
+        <p>{{ user.fullName }}<br>
+            {{ user.email }}</p>
+    </div>
+
+    <div class="amount">
+        Amount: {{ invoice.amount|number_format(2) }} {{ invoice.currency }}
+    </div>
+    </body>
+    </html>
+{% endblock %}

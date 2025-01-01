@@ -21,6 +21,10 @@ class Subscription
     #[ORM\JoinColumn(nullable: false)]
     private ?User $user = null;
 
+    #[ORM\ManyToOne(targetEntity: Organisation::class)]
+    #[ORM\JoinColumn(nullable: true)]
+    private ?Organisation $organisation = null;
+
     #[ORM\Column(type: 'string', enumType: SubscriptionTier::class)]
     private SubscriptionTier $tier;
 
@@ -186,6 +190,18 @@ class Subscription
     public function setUpdatedAtValue(): void
     {
         $this->updatedAt = new \DateTimeImmutable();
+    }
+
+    public function getOrganisation(): ?Organisation
+    {
+        return $this->organisation;
+    }
+
+    public function setOrganisation(?Organisation $organisation): static
+    {
+        $this->organisation = $organisation;
+
+        return $this;
     }
 
 }

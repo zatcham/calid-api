@@ -67,3 +67,6 @@ services:
             $username: '%env(MQTT_USERNAME)%'
             $password: '%env(MQTT_PASSWORD)%'
             $clientId: '%env(MQTT_CLIENT_ID)%'
+    App\Service\SubscriptionInvoiceService:
+        arguments:
+            $pdfDirectory: '%kernel.project_dir%/public/invoices'
