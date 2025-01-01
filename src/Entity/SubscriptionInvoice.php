@@ -36,6 +36,9 @@ class SubscriptionInvoice
     #[ORM\JoinColumn(nullable: true)]
     private ?Organisation $organisation = null;
 
+    #[ORM\ManyToOne(targetEntity: Subscription::class)]
+    private Subscription $subscription;
+
     public function __construct()
     {
         $this->createdAt = new \DateTimeImmutable();
@@ -135,6 +138,18 @@ class SubscriptionInvoice
     public function setOrganisation(?Organisation $organisation): static
     {
         $this->organisation = $organisation;
+
+        return $this;
+    }
+
+    public function getSubscription(): Subscription
+    {
+        return $this->subscription;
+    }
+
+    public function setSubscription(Subscription $subscription): static
+    {
+        $this->subscription = $subscription;
 
         return $this;
     }
