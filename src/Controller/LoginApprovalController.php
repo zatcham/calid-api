@@ -53,8 +53,11 @@ class LoginApprovalController extends AbstractController
         }
         $id = $data['id'];
         $loginAttempt = $em->getRepository(LoginAttempt::class)->findOneBy(['uniqueId' => $id]);
-        if (!$loginAttempt || $loginAttempt->isVerified()) {
+        if (!$loginAttempt) {
             return new JsonResponse(['message' => 'Login attempt not found'], 404);
+        }
+        if ($loginAttempt->isVerified()) {
+            return new JsonResponse(['message' => 'Login attempt already approved'], 400);
         }
         $loginAttempt->setVerified(true);
         $em->flush();
