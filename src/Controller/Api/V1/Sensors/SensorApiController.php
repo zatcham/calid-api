@@ -39,7 +39,7 @@ class SensorApiController extends AbstractController
             $constraints = new Assert\Collection([
                 'fields' => [
                     'time' => new Assert\Required([new Assert\Type('string'), new Assert\NotBlank()]),
-                    'sensor_id' => new Assert\Required([new Assert\Uuid(), new Assert\NotBlank()]),
+                    'sensor_id' => new Assert\Required([new Assert\Type('string'), new Assert\NotBlank()]),
                     'data_type' => new Assert\Required([new Assert\Type('string'), new Assert\NotBlank()]),
                     'value' => new Assert\Required([new Assert\Type('numeric'), new Assert\NotBlank()]),
                     'unit' => new Assert\Required([new Assert\Type('string'), new Assert\NotBlank()]),
