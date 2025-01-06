@@ -3,6 +3,7 @@
 namespace App\Repository;
 
 use App\Entity\Sensor;
+use App\Entity\User;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
 
@@ -47,6 +48,18 @@ class SensorRepository extends ServiceEntityRepository
             ->setParameter('status', 'offline')
             ->getQuery()
             ->getSingleScalarResult();
+    }
+
+    public function findAccessibleByUser(User $user)
+    {
+        return $this->createQueryBuilder('s')
+            ->leftJoin('s.accessPermissions', 'ap')
+            ->where('s.user = :user')
+            ->orWhere('ap.user = :user')
+            ->orWhere('s.isPublic = true')
+            ->setParameter('user', $user)
+            ->getQuery()
+            ->getResult();
     }
 
     //    /**

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Controller\Api\V1\Sensors;
 
 use App\Entity\Sensor;
+use App\Entity\SensorAccess;
+use App\Entity\User;
 use App\Service\InfluxDBService;
 use Doctrine\ORM\EntityManagerInterface;
 use Random\RandomException;
@@ -36,22 +38,34 @@ class SensorInfoController extends AbstractController
      * @return Response
      */
     #[Route('/list', name: 'list', methods: ['GET'])]
-    public function listAllSensors(): Response
+    public function listAllSensors(EntityManagerInterface $em, Request $request): Response
     {
         $user = $this->getUser();
         if (!$user) {
-            return new JsonResponse(['message' => 'Not authorized'], 403);
+            return new JsonResponse(['message' => 'Not authorized'], Response::HTTP_UNAUTHORIZED);
         }
-        $usersSensors = $user->getSensors();
-        if (count($usersSensors) === 0) {
-            return new JsonResponse(['message' => 'No sensors found'], 404);
-        }
-        $usersSensorsArray = array();
-        foreach($usersSensors as $sensor) {
-            $usersSensorsArray[$sensor->getId()] = $this->sensorToArray($sensor);
-        }
-        return new JsonResponse($usersSensorsArray, 200);
 
+        // Get filter parameters
+        $filterOwned = $request->query->getBoolean('owned', false);
+        $filterShared = $request->query->getBoolean('shared', false);
+        $filterPublic = $request->query->getBoolean('public', false);
+
+        // Use repository to get accessible sensors
+        $sensors = $em->getRepository(Sensor::class)->findAccessibleByUser($user);
+
+        if (empty($sensors)) {
+            return new JsonResponse(['message' => 'No sensors found'], Response::HTTP_NOT_FOUND);
+        }
+
+        $sensorArray = [];
+        foreach ($sensors as $sensor) {
+            // Add access level information to the response
+            $sensorData = $this->sensorToArray($sensor);
+            $sensorData['access_level'] = $this->determineAccessLevel($sensor, $user);
+            $sensorArray[$sensor->getId()] = $sensorData;
+        }
+
+        return new JsonResponse($sensorArray);
     }
 
     /**
@@ -294,6 +308,51 @@ class SensorInfoController extends AbstractController
         }
     }
 
+//    #[Route('/share/{unique_id}', name: 'share', methods: ['POST'])]
+    public function shareSensor(string $unique_id, Request $request, EntityManagerInterface $em): JsonResponse
+    {
+        $sensor = $em->getRepository(Sensor::class)->findOneBy(['unique_id' => $unique_id]);
+        if (!$sensor) {
+            return new JsonResponse(['message' => 'Sensor not found'], Response::HTTP_NOT_FOUND);
+        }
+
+        $this->denyAccessUnlessGranted('SENSOR_SHARE', $sensor);
+
+        $data = json_decode($request->getContent(), true);
+        $targetUser = $em->getRepository(User::class)->find($data['userId']);
+
+        if (!$targetUser) {
+            return new JsonResponse(['message' => 'Target user not found'], Response::HTTP_NOT_FOUND);
+        }
+
+        // Create new access permission
+        $access = new SensorAccess();
+        $access->setSensor($sensor);
+        $access->setUser($targetUser);
+        $access->setAccessLevel($data['accessLevel'] ?? 'READ');
+        $access->setGrantedBy($this->getUser());
+
+        $em->persist($access);
+        $em->flush();
+
+        return new JsonResponse(['message' => 'Sensor shared successfully']);
+    }
+
+    private function determineAccessLevel(Sensor $sensor, User $user): string
+    {
+        if ($sensor->getUser() === $user) {
+            return 'OWNER';
+        }
+
+        foreach ($sensor->getAccessPermissions() as $access) {
+            if ($access->getUser() === $user) {
+                return $access->getAccessLevel();
+            }
+        }
+
+        return $sensor->isPublic() ? 'PUBLIC' : 'NONE';
+    }
+
     // Helper functions for this controller
 
     /**
@@ -318,6 +377,7 @@ class SensorInfoController extends AbstractController
      * @return array
      */
     private function sensorToArray(Sensor $sensor) : array {
+        $currentUser = $this->getUser();
         $newArray = array();
         $newArray['id'] = $sensor->getId();
         $newArray['name'] = $sensor->getName();
@@ -327,6 +387,46 @@ class SensorInfoController extends AbstractController
         $newArray['data_types'] = $sensor->getDataTypes();
         $newArray['last_seen'] = $this->influxDBService->getLastSeenFromInflux($sensor->getUniqueId());
         $newArray['api_key'] = $sensor->getApiKey();
+
+        // Add sharing information
+        $newArray['is_public'] = $sensor->isPublic();
+        $newArray['owner'] = [
+            'id' => $sensor->getUser()->getId(),
+            'username' => ($sensor->getUser()->getFirstName() ?? 'No') . ' ' . ($sensor->getUser()->getLastName() ?? 'name')
+        ];
+
+        // Determine access level for current user
+        if ($sensor->getUser() === $currentUser) {
+            $newArray['access_level'] = 'OWNER';
+        } else {
+            $accessPermission = $sensor->getAccessPermissions()->filter(
+                fn($permission) => $permission->getUser() === $currentUser
+            )->first();
+
+            $newArray['access_level'] = $accessPermission ? $accessPermission->getAccessLevel() : ($sensor->isPublic() ? 'READ' : 'NONE');
+        }
+
+        // Add shared users information (only for owner and admins)
+        if ($newArray['access_level'] === 'OWNER' || $newArray['access_level'] === 'ADMIN') {
+            $sharedUsers = [];
+            foreach ($sensor->getAccessPermissions() as $permission) {
+                $sharedUsers[] = [
+                    'user_id' => $permission->getUser()->getId(),
+                    'username' => $permission->getUser()->getEmail(),
+                    'access_level' => $permission->getAccessLevel(),
+                    'granted_at' => $permission->getGrantedAt()->format('Y-m-d H:i:s'),
+                    'granted_by' => [
+                        'id' => $permission->getGrantedBy()->getId(),
+                        'username' => $permission->getGrantedBy()->getEmail()
+                    ]
+                ];
+            }
+            $newArray['shared_with'] = $sharedUsers;
+        }
+
+        // Add organization sharing info if applicable
+
+        // Add tags
         $tags = $sensor->getTags();
         $tagsArray = array();
         foreach ($tags as $tag) {
@@ -336,6 +436,7 @@ class SensorInfoController extends AbstractController
             $tagsArray[] = $tagArray;
         }
         $newArray['tags'] = $tagsArray;
+
         return $newArray;
     }
 }
