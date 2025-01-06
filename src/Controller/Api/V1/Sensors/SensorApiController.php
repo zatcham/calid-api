@@ -9,35 +9,63 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Constraints as Assert;
+use Symfony\Component\Validator\Validator\ValidatorInterface;
 
-
-/**
- * API Controller for Sensor API (Sensor to BE communication)
- */
+#[Route('/api/sensor')]
 class SensorApiController extends AbstractController
 {
-    /**
-     * Write sensor data to InfluxDB
-     * @param Request $request
-     * @return JsonResponse
-     */
-    #[Route('/sensor/data/write', name: 'api.sensor.data-write', methods: ['POST'])]
-    public function writeData(Request $request, InfluxDBService $influxDBService, SensorAlertService $alertService): JsonResponse
-    {
-        try {
-            $data = json_decode($request->getContent(), true);
+    public function __construct(
+        private readonly ValidatorInterface $validator
+    ) {}
 
-            if (!$data || !is_array($data)) {
-                return new JsonResponse(['status' => 'error', 'message' => 'Invalid JSON data'], 400);
+    #[Route('/data', name: 'api.sensor.data-write', methods: ['POST'])]
+    public function writeData(
+        Request $request,
+        InfluxDBService $influxDBService,
+        SensorAlertService $alertService
+    ): JsonResponse {
+        try {
+            $data = json_decode($request->getContent(), true, 512, JSON_THROW_ON_ERROR);
+
+            if (!is_array($data)) {
+                return new JsonResponse(
+                    ['status' => 'error', 'message' => 'Invalid JSON data'],
+                    Response::HTTP_BAD_REQUEST
+                );
             }
 
-            $pointData = [];
+            // Validate input schema
+            $constraints = new Assert\Collection([
+                'fields' => [
+                    'time' => new Assert\Required([new Assert\Type('string'), new Assert\NotBlank()]),
+                    'sensor_id' => new Assert\Required([new Assert\Uuid(), new Assert\NotBlank()]),
+                    'data_type' => new Assert\Required([new Assert\Type('string'), new Assert\NotBlank()]),
+                    'value' => new Assert\Required([new Assert\Type('numeric'), new Assert\NotBlank()]),
+                    'unit' => new Assert\Required([new Assert\Type('string'), new Assert\NotBlank()]),
+                ],
+                'allowExtraFields' => false
+            ]);
 
+            $pointData = [];
             foreach ($data as $entry) {
-                if (!isset($entry['time'], $entry['sensor_id'], $entry['data_type'], $entry['value'], $entry['unit'])) {
-                    return new JsonResponse(['status' => 'error', 'message' => 'Missing required fields'], 400);
+                $violations = $this->validator->validate($entry, $constraints);
+                if (count($violations) > 0) {
+                    return new JsonResponse([
+                        'status' => 'error',
+                        'message' => 'Validation failed',
+                        'errors' => (string) $violations
+                    ], Response::HTTP_BAD_REQUEST);
                 }
-                $value = (float) $entry['value'];
+
+                // Sanitize and validate value
+                $value = filter_var($entry['value'], FILTER_SANITIZE_NUMBER_FLOAT, FILTER_FLAG_ALLOW_FRACTION);
+                if ($value === false || !is_numeric($value)) {
+                    return new JsonResponse([
+                        'status' => 'error',
+                        'message' => 'Invalid value format'
+                    ], Response::HTTP_BAD_REQUEST);
+                }
 
                 $alertService->checkAndTriggerAlert($entry['sensor_id'], $entry['data_type'], $value);
 
@@ -49,24 +77,34 @@ class SensorApiController extends AbstractController
                         'unit' => $entry['unit'],
                     ],
                     'fields' => [
-                        'value' => $value,
+                        'value' => (float) $value,
                     ],
-                    'time' => $entry['time'] // Will be converted into Ns in the service
+                    'time' => $entry['time']
                 ];
             }
 
-            $influxDBService->writeData($pointData); // TODO : Handle multiple data points in same query
+            $influxDBService->writeData($pointData);
+
             return new JsonResponse(['status' => 'success']);
+
+        } catch (\JsonException $e) {
+            return new JsonResponse(
+                ['status' => 'error', 'message' => 'Invalid JSON format'],
+                Response::HTTP_BAD_REQUEST
+            );
         } catch (\Exception $e) {
-            return new JsonResponse(['status' => 'error', 'message' => $e->getMessage()], 500);
+            // Log the error but don't expose details
+            error_log($e->getMessage());
+            return new JsonResponse(
+                ['status' => 'error', 'message' => 'Internal server error'],
+                Response::HTTP_INTERNAL_SERVER_ERROR
+            );
         }
     }
 
-    #[Route('/sensor/heartbeat', name: 'api.sensor.heartbeat', methods: ['GET'])]
-    public function heartbeat(Request $request): JsonResponse
+    #[Route('/heartbeat', name: 'api.sensor.heartbeat', methods: ['GET'])]
+    public function heartbeat(): JsonResponse
     {
-        return new JsonResponse(['status' => 'success'], Response::HTTP_OK);
+        return new JsonResponse(['status' => 'success']);
     }
-
-
 }
