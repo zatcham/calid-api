@@ -70,7 +70,7 @@ class SensorApiController extends AbstractController
                 $alertService->checkAndTriggerAlert($entry['sensor_id'], $entry['data_type'], $value);
 
                 $pointData[] = [
-                    'measurement' => 'sensor_data',
+                    'measurement' => 'sensorData',
                     'tags' => [
                         'sensor_id' => $entry['sensor_id'],
                         'data_type' => $entry['data_type'],
