@@ -89,7 +89,7 @@ class SensorInfluxController extends AbstractController
                 }
 
                 $sensorData = $this->influxDBService->queryData($query);
-                $queries = array_merge($queries, $this->processSensorDataResponse($sensorData));
+                $queries += $this->processSensorDataResponse($sensorData);
             }
             return new JsonResponse($queries, 200);
         } catch (\Exception $e) {
