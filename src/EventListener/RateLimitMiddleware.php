@@ -24,7 +24,7 @@ class RateLimitMiddleware
             return;
         }
 
-        if (strpos($request->getPathInfo(), '/api/v1') === 0) {
+        if (str_starts_with($request->getPathInfo(), '/api/v1')) {
             $limiter = $this->defaultLimiter->create($request->getClientIp());
             if (!$limiter->consume()->isAccepted()) {
                 $event->setResponse(new JsonResponse(['error' => 'Too many requests'], 429));

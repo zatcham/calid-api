@@ -68,7 +68,10 @@ final class LoginAttemptListener
 
         // Calculate the similarity score
         // If the IP address is localhost, set the similarity score to 2.0
-        if ($ipAddress == '::1' || $ipAddress == '127.0.0.1') {
+        if ($ipAddress === '::1' || $ipAddress === '127.0.0.1') {
+            $loginAttempt->setVerified(true);
+            $similarityScore = 2.0;
+        } else if ($this->isIpAllowed($ipAddress)) {
             $loginAttempt->setVerified(true);
             $similarityScore = 2.0;
         } else {
@@ -234,7 +237,7 @@ final class LoginAttemptListener
      * @return bool
      */
     private function isSuspiciousAttempt(float $similarityScore) : bool {
-        $threshold = 1.5; // similarity threshold
+        $threshold = 0.6; // similarity threshold
         return $similarityScore < $threshold; // If the similarity score is less than threshold, it is suspicious
     }
 
@@ -256,20 +259,22 @@ final class LoginAttemptListener
      */
     private function calculateSimilarity(LoginAttempt $newAttempt, LoginAttempt $previousAttempt): float
     {
-        $score = 0; // base
-        $totalWeight = 6; // Number of attrs to compare
+        $score = 0;
+        $maxScore = 10; // Using 10 as base for easier percentage calculation
 
-        // Compare UAs using similarity function (levenstein formula)
+        // User Agent - Important but not as critical as IP
+        // Weight: 2/10
         if ($this->isSimilarUserAgent($newAttempt->getUserAgent(), $previousAttempt->getUserAgent())) {
-            $score += 1;
+            $score += 2;
         }
 
-        // Compare ips
+        // IP Address - Most critical identifier
+        // Weight: 3/10
         if ($newAttempt->getIpAddress() === $previousAttempt->getIpAddress()) {
-            $score += 1;
+            $score += 3;
         }
 
-        // Compare location details
+        // Location details
         $newDetails = $newAttempt->getIpDetails();
         $previousDetails = $previousAttempt->getIpDetails();
 
@@ -277,28 +282,32 @@ final class LoginAttemptListener
             return 0.0;
         }
 
-        if ($newDetails['city'] === $previousDetails['city']) {
-            $score += 0.5;
-        }
-        if ($newDetails['region'] === $previousDetails['region']) {
-            $score += 0.5;
-        }
+        // Geographic hierarchy - progressively weighted
+        // Total weight: 2/10
         if ($newDetails['country'] === $previousDetails['country']) {
-            $score += 1;
+            $score += 0.8;
+            if ($newDetails['region'] === $previousDetails['region']) {
+                $score += 0.6;
+                if ($newDetails['city'] === $previousDetails['city']) {
+                    $score += 0.6;
+                }
+            }
         }
 
-        // Compare ISP
+        // ISP/Organization - moderately important
+        // Weight: 1.5/10
         if ($newDetails['org'] === $previousDetails['org']) {
-            $score += 1;
+            $score += 1.5;
         }
 
-        // Compare distance using Haversine
+        // Physical distance - moderately important
+        // Weight: 1.5/10
         $distance = $this->calculateHaversineDistance($newDetails['loc'], $previousDetails['loc']);
         if ($distance < 50) { // threshold distance in kilometers
-            $score += 1;
+            $score += 1.5;
         }
 
-        return $score / $totalWeight;
+        return $score / $maxScore;
     }
 
     /**
@@ -314,13 +323,16 @@ final class LoginAttemptListener
         $previousAttempts = $user->getLoginAttempts();
 
         foreach ($previousAttempts as $attempt) {
-            if ($attempt->getIpAddress() === $newAttempt->getIpAddress()) {
-                continue;
+            if ($attempt->getUniqueId() === $newAttempt->getUniqueId()) {
+                continue; // Skip comparing with itself
             }
+//            if ($attempt->getIpAddress() !== $newAttempt->getIpAddress()) {
+//                continue;
+//            }
             if ($this->isIpAllowed($attempt->getIpAddress())) {
                 continue; // No need to check allowed IPs
             }
-            if (isset($attempt->getIpDetails()['location']) && $attempt->getIpDetails()['location'] == 'localhost') {
+            if (isset($attempt->getIpDetails()['location']) && $attempt->getIpDetails()['location'] === 'localhost') {
                 continue; // No need to check localhost IPs
             }
             if (!isset($attempt->getIpDetails()['city'])) {
@@ -418,6 +430,28 @@ final class LoginAttemptListener
         return null;
     }
 
+    public function getRecommendedAction(float $score): array
+    {
+        return match(true) {
+            $score >= 0.8 => [
+                'action' => 'allow',
+                'measures' => ['log_login']
+            ],
+            $score >= 0.6 => [
+                'action' => 'allow',
+                'measures' => ['log_login', 'send_notification']
+            ],
+            $score >= 0.4 => [
+                'action' => 'challenge',
+                'measures' => ['require_2fa', 'send_notification', 'log_suspicious']
+            ],
+            default => [
+                'action' => 'block',
+                'measures' => ['require_identity_verification', 'log_suspicious', 'alert_admin']
+            ]
+        };
+    }
+
     /**
      * Send user an email to approve the login attempt
      * @param LoginAttempt $loginAttempt
@@ -474,4 +508,6 @@ final class LoginAttemptListener
 
         return $randomId;
     }
+
+
 }
