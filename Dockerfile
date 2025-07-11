@@ -1,45 +1,40 @@
-# Dockerfile for Symfony with AssetMapper
-
-# Stage 1: Create a complete base image with PHP extensions AND Composer
+# Stage 1: Create a complete base image
 FROM php:8.2-fpm-alpine AS base
 
-# Install system dependencies needed for PHP extensions
+# Install system dependencies for extensions, NGINX, and Supervisord
 RUN apk add --no-cache \
+        nginx \
+        supervisor \
         libpng-dev \
         libjpeg-turbo-dev \
         freetype-dev \
         libzip-dev \
-        libxml2-dev
+        libxml2-dev \
+        icu-dev # <-- Add this system dependency for intl
 
 # Configure and install PHP extensions
 RUN docker-php-ext-configure gd --with-freetype --with-jpeg \
-    && docker-php-ext-install -j$(nproc) gd zip xml pdo pdo_mysql
+    && docker-php-ext-install -j$(nproc) gd zip xml pdo pdo_mysql intl # <-- Add intl here
 
-# Get the latest Composer executable and add it to our base image
+# Get Composer
 COPY --from=composer:latest /usr/bin/composer /usr/bin/composer
 
-# Set the working directory for the rest of the stages
+# Set the working directory
 WORKDIR /var/www/html
 
 # -----------------------------------------------------------------------------
 
-# Stage 2: Build the application using our complete 'base' image
+# Stage 2: Build the application
 FROM base AS build
 ENV APP_ENV=prod
 
-# Copy composer files and install dependencies
-# This now runs in an environment that HAS the required extensions
 COPY composer.json composer.lock symfony.lock ./
 RUN composer install --no-dev --no-scripts --optimize-autoloader
 
-# Copy the rest of the application code
 COPY . .
-
-# Run Symfony scripts to clear cache and build assets
 RUN composer run-script auto-scripts \
     && php bin/console asset-map:compile
 
-# Remove unnecessary files
 RUN rm -rf var/cache/*
 
 # -----------------------------------------------------------------------------
@@ -48,11 +43,16 @@ RUN rm -rf var/cache/*
 FROM base AS final
 WORKDIR /var/www/html
 
-# Copy only the compiled application from the build stage
 COPY --from=build /var/www/html .
 
-# Set permissions
+# Copy the NGINX and Supervisord configuration files
+COPY nginx.conf /etc/nginx/http.d/default.conf
+COPY supervisord.conf /etc/supervisor/conf.d/supervisord.conf
+
 RUN chown -R www-data:www-data var
 
-# Expose the port PHP-FPM listens on
-EXPOSE 9000
+# Expose the NGINX port
+EXPOSE 8080
+
+# Run supervisord to start both NGINX and PHP-FPM
+CMD ["/usr/bin/supervisord", "-c", "/etc/supervisor/conf.d/supervisord.conf"]
