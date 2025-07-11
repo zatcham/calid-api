@@ -8,7 +8,16 @@ RUN composer install --no-dev --no-scripts --optimize-autoloader
 
 # Stage 2: Base PHP image with extensions
 FROM php:8.2-fpm-alpine as base
-RUN docker-php-ext-install pdo pdo_mysql
+RUN apk add --no-cache \
+        libpng-dev \
+        libjpeg-turbo-dev \
+        freetype-dev \
+        libzip-dev \
+        libxml2-dev
+
+# Configure and install PHP extensions
+RUN docker-php-ext-configure gd --with-freetype --with-jpeg \
+    && docker-php-ext-install -j$(nproc) gd zip xml pdo pdo_mysql
 
 # Stage 3: Build the application
 FROM base as build
