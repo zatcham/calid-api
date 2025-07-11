@@ -40,7 +40,7 @@ jobs:
       - name: Checkout Kubernetes manifests repository
         uses: actions/checkout@v4
         with:
-          repository: zatcham/my-k8s-configs
+          repository: zatcham/k8s-configs
           token: ${{ secrets.PAT_TOKEN }}
 
       - name: Update image tag in deployment YAML
