@@ -8,7 +8,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Annotation\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
-#[Route('/api/v1/invoices', name: 'api.invoice.')]
+#[Route('/api/v1/user/invoices', name: 'api.user.invoice.')]
 class UserInvoiceController extends AbstractController
 {
     public function __construct(private SubscriptionInvoiceService $invoiceService)

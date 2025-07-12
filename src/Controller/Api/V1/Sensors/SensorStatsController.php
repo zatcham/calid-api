@@ -17,11 +17,11 @@ use Symfony\Component\Routing\Attribute\Route;
 class SensorStatsController extends AbstractController
 {
     /**
-     * Get all stats for dashboard
+     * Get all stats for dashboard : TODO : refactor
      * @param SensorRepository $sensorRepository
      * @return Response
      */
-    #[Route('/api/v1/sensors/stats')]
+    #[Route('/api/v1/sensors/stats', name: 'api.v1.sensors.stats', methods: ['GET'])]
     public function getAllStats(SensorRepository $sensorRepository): Response
     {
         $user = $this->getUser();
