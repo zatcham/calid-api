@@ -19,6 +19,7 @@ class MqttSensorService
         private readonly string $username,
         private readonly string $password,
         private readonly string $clientId,
+        private readonly bool $tlsStatus,
         private readonly InfluxDBService $influxDBService,
         private readonly LoggerInterface $logger,
         private readonly SensorAlertService $sensorAlertService,
@@ -34,7 +35,7 @@ class MqttSensorService
                 ->setUsername($this->username)
                 ->setPassword($this->password)
                 ->setConnectTimeout(5)
-                ->setUseTls(true) // Assuming you are using TLS
+                ->setUseTls($this->tlsStatus) // Assuming you are using TLS
                 ->setKeepAliveInterval(60)
                 ->setLastWillTopic('sensor/status')
                 ->setLastWillMessage(json_encode(['id' => $this->clientId, 'status' => 'offline']))
