@@ -5,7 +5,7 @@ use App\Service\SubscriptionInvoiceService;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 #[Route('/api/v1/user/invoices', name: 'api.user.invoice.')]
@@ -14,7 +14,7 @@ class UserInvoiceController extends AbstractController
     public function __construct(private SubscriptionInvoiceService $invoiceService)
     {}
 
-    #[Route('/?', name: 'list', methods: ['GET'])]
+    #[Route('/', name: 'list', methods: ['GET'])]
     public function list(): JsonResponse
     {
         $user = $this->getUser();
