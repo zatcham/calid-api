@@ -29,6 +29,15 @@ class MqttListenCommand extends Command
 
         $io->title('MQTT Sensor Data Listener');
 
+        // Gracefully handle process termination signals (e.g., from systemd or Ctrl+C)
+        $signalHandler = function (int $signal) use ($io) {
+            $io->warning("Caught signal {$signal}, shutting down gracefully...");
+            $this->mqttSensorService->disconnect();
+            exit;
+        };
+        pcntl_signal(SIGINT, $signalHandler);
+        pcntl_signal(SIGTERM, $signalHandler);
+
         try {
             $this->mqttSensorService->connect();
             $io->success('Successfully connected to MQTT broker. Listening for messages...');
@@ -39,10 +48,6 @@ class MqttListenCommand extends Command
             return Command::FAILURE;
         }
 
-        pcntl_signal(SIGINT, function () use ($io) {
-            $io->writeln('Caught SIGINT, shutting down...');
-            $this->mqttSensorService->disconnect();
-        });
 
         return Command::SUCCESS;
     }

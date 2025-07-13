@@ -62,6 +62,36 @@ class SensorRepository extends ServiceEntityRepository
             ->getResult();
     }
 
+    /**
+     * Adds (persists) an entity to the database.
+     *
+     * @param Sensor $entity The entity to save.
+     * @param bool $flush Whether to execute the save immediately.
+     */
+    public function save(Sensor $entity, bool $flush = false): void
+    {
+        $this->getEntityManager()->persist($entity);
+
+        if ($flush) {
+            $this->getEntityManager()->flush();
+        }
+    }
+
+    /**
+     * Removes an entity from the database.
+     *
+     * @param Sensor $entity The entity to remove.
+     * @param bool $flush Whether to execute the removal immediately.
+     */
+    public function remove(Sensor $entity, bool $flush = false): void
+    {
+        $this->getEntityManager()->remove($entity);
+
+        if ($flush) {
+            $this->getEntityManager()->flush();
+        }
+    }
+
     //    /**
     //     * @return Sensor[] Returns an array of Sensor objects
     //     */
