@@ -1,0 +1,48 @@
+<?php
+
+namespace App\User\Controller;
+
+use App\User\Entity\User;
+use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
+
+#[Route('/api/v1/users', name: 'api.v1.users.search.')]
+class UserSearchController extends AbstractController
+{
+    #[Route('/search', name: 'get', methods: ['GET'])]
+    public function searchUsers(
+        Request $request, EntityManagerInterface $em): JsonResponse
+    {
+        $searchTerm = $request->query->get('email');
+
+        if (!$searchTerm) {
+            return new JsonResponse(['message' => 'Search term is required'], Response::HTTP_BAD_REQUEST);
+        }
+
+        // Search for users by email, excluding the current user
+        $users = $em->getRepository(User::class)
+            ->createQueryBuilder('u')
+            ->where('u.email LIKE :searchTerm')
+            ->andWhere('u.id != :currentUserId')
+            ->setParameter('searchTerm', '%' . $searchTerm . '%')
+            ->setParameter('currentUserId', $this->getUser()->getId())
+            ->setMaxResults(10)  // Limit results for performance
+            ->getQuery()
+            ->getResult();
+
+        // Map to array with only necessary information
+        $results = array_map(static function ($user) {
+            return [
+                'id' => $user->getId(),
+                'email' => $user->getEmail(),
+                // Add other fields you want to return, like name if you have it
+            ];
+        }, $users);
+
+        return new JsonResponse($results);
+    }
+}

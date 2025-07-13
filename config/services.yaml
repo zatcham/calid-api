@@ -20,20 +20,20 @@ services:
             - '../src/Entity/'
             - '../src/Kernel.php'
 
-    App\Service\InfluxDBService:
+    App\Shared\Service\InfluxDBService:
         arguments:
             $url: '%env(INFLUXDB_URL)%'
             $token: '%env(INFLUXDB_TOKEN)%'
             $bucket: '%env(INFLUXDB_BUCKET)%'
             $org: '%env(INFLUXDB_ORG)%'
-    App\Security\SensorProvider:
+    App\Sensor\Security\SensorProvider:
         arguments:
             $em: '@doctrine.orm.entity_manager'
 
-    App\Security\SensorApiAuthenticator:
+    App\Auth\Security\SensorApiAuthenticator:
         arguments:
             $em: '@doctrine.orm.entity_manager'
-            $sensorProvider: '@App\Security\SensorProvider'
+            $sensorProvider: '@App\Sensor\Security\SensorProvider'
     Aws\S3\S3Client:
         class: Aws\S3\S3Client
         factory: ['Aws\S3\S3Client', 'factory']
@@ -46,21 +46,21 @@ services:
               credentials:
                   key: '%env(resolve:S3_ACCESS_KEY_ID)%'
                   secret: '%env(resolve:S3_SECRET_ACCESS_KEY)%'
-    App\Controller\Api\V1\SignUpController:
+    App\Auth\Controller\SignUpController:
         arguments:
             $entityManager: '@doctrine.orm.entity_manager'
             $passwordHasher: '@security.user_password_hasher'
             $validator: '@validator'
-    App\EventListener\RateLimitMiddleware:
+    App\Shared\EventListener\RateLimitMiddleware:
         tags:
             - { name: 'kernel.event_listener', event: 'kernel.request', method: 'onKernelRequest', priority: 10 }
-    App\Service\TelegramEnrollmentService:
+    App\Notification\Service\TelegramEnrollmentService:
         arguments:
             $telegramBotUsername: '%env(resolve:TELEGRAM_BOT_USERNAME)%'
-    App\Controller\Api\V1\Webhook\TelegramWebhookController:
+    App\Notification\Controller\TelegramWebhookController:
         arguments:
             $telegramBotToken: '%env(resolve:TELEGRAM_BOT_TOKEN)%'
-    App\Service\MqttSensorService:
+    App\Mqtt\Service\MqttSensorService:
         arguments:
             $host: '%env(MQTT_HOST)%'
             $port: '%env(int:MQTT_PORT)%' # Ensure port is cast to an integer
@@ -68,14 +68,14 @@ services:
             $password: '%env(MQTT_PASSWORD)%'
             $clientId: '%env(MQTT_CLIENT_ID)%'
             $tlsStatus: '%env(bool:MQTT_TLS_STATUS)%'
-            $influxDBService: '@App\Service\InfluxDBService'
+            $influxDBService: '@App\Shared\Service\InfluxDBService'
             $logger: '@logger'
-            $sensorAlertService: '@App\Service\SensorAlertService'
+            $sensorAlertService: '@App\Alerts\Service\SensorAlertService'
             $validator: '@validator'
-    App\Service\SubscriptionInvoiceService:
+    App\Subscription\Service\SubscriptionInvoiceService:
         arguments:
             $pdfDirectory: '%kernel.project_dir%/public/invoices'
-    App\Service\InfluxQueryBuilder:
+    App\Sensor\Service\InfluxQueryBuilder:
         arguments:
             # Bind the $influxDbBucket constructor argument to the env var
             $influxDbBucket: '%env(INFLUXDB_BUCKET)%'
