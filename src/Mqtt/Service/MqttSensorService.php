@@ -3,155 +3,322 @@
 namespace App\Mqtt\Service;
 
 use App\Alerts\Service\SensorAlertService;
+use App\Mqtt\DTO\MqttControlPayload;
+use App\Mqtt\DTO\MqttTelemetryPayload;
+use App\Sensor\Repository\SensorRepository;
 use App\Shared\Service\InfluxDBService;
+use App\Shared\Service\UnitConversionService;
 use PhpMqtt\Client\ConnectionSettings;
+use PhpMqtt\Client\Exceptions\ConfigurationInvalidException;
+use PhpMqtt\Client\Exceptions\ConnectingToBrokerFailedException;
+use PhpMqtt\Client\Exceptions\DataTransferException;
+use PhpMqtt\Client\Exceptions\ProtocolNotSupportedException;
+use PhpMqtt\Client\Exceptions\RepositoryException;
 use PhpMqtt\Client\MqttClient;
 use Psr\Log\LoggerInterface;
+use Symfony\Component\Serializer\SerializerInterface;
 use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 class MqttSensorService
 {
+    private const QOS_LEVEL_AT_LEAST_ONCE = 1;
+    private const QOS_LEVEL_EXACTLY_ONCE = 2;
+
     private MqttClient $client;
     private bool $isRunning = false;
 
+    // Topic structure constants
+    private const TOPIC_TELEMETRY = 'sensors/+/telemetry';
+    private const TOPIC_STATUS = 'sensors/+/status';
+    private const TOPIC_ACK_BASE = 'sensors/%s/ack';
+    private const TOPIC_COMMAND_BASE = 'sensors/%s/commands';
+    private const TOPIC_DLQ = 'gateway/dlq'; // Dead Letter Queue for invalid messages
+
+    /**
+     * @throws ProtocolNotSupportedException
+     */
     public function __construct(
+        // Connection details from services.yaml
         private readonly string $host,
         private readonly int $port,
         private readonly string $username,
         private readonly string $password,
         private readonly string $clientId,
-        private readonly bool $tlsStatus,
+        private readonly bool $useTls,
+        // Service Dependencies
         private readonly InfluxDBService $influxDBService,
         private readonly LoggerInterface $logger,
         private readonly SensorAlertService $sensorAlertService,
-        private readonly ValidatorInterface $validator
+        private readonly ValidatorInterface $validator,
+        private readonly SerializerInterface $serializer,
+        private readonly DataTypeRegistryService $dataTypeRegistry,
+        private readonly UnitConversionService $unitConversionService,
+        private readonly SensorRepository $sensorRepository
     ) {
         $this->client = new MqttClient($this->host, $this->port, $this->clientId);
     }
 
+    /**
+     * Establishes a persistent connection to the MQTT broker.
+     */
     public function connect(): void
     {
-        try {
-            $connectionSettings = (new ConnectionSettings())
-                ->setUsername($this->username)
-                ->setPassword($this->password)
-                ->setConnectTimeout(5)
-                ->setUseTls($this->tlsStatus) // Assuming you are using TLS
-                ->setKeepAliveInterval(60)
-                ->setLastWillTopic('sensor/status')
-                ->setLastWillMessage(json_encode(['id' => $this->clientId, 'status' => 'offline']))
-                ->setLastWillQualityOfService(1);
+        $connectionSettings = (new ConnectionSettings())
+            ->setUsername($this->username)
+            ->setPassword($this->password)
+            ->setConnectTimeout(10)
+            ->setUseTls($this->useTls)
+            ->setKeepAliveInterval(60)
+            ->setLastWillTopic(sprintf('gateways/%s/status', $this->clientId))
+            ->setLastWillMessage(json_encode(['status' => 'offline', 'timestamp' => time()], JSON_THROW_ON_ERROR))
+            ->setLastWillQualityOfService(self::QOS_LEVEL_AT_LEAST_ONCE);
 
-            $this->client->connect($connectionSettings);
-            $this->client->publish('sensor/status', json_encode(['id' => $this->clientId, 'status' => 'online']), 1);
-            $this->logger->info('Connected to MQTT broker');
+        try {
+            $this->client->connect($connectionSettings, true);
+            $this->client->publish(sprintf('gateways/%s/status', $this->clientId), json_encode(['status' => 'online', 'timestamp' => time()], JSON_THROW_ON_ERROR), self::QOS_LEVEL_AT_LEAST_ONCE);
+            $this->logger->info('MQTT service connected and announced online status.');
+        } catch (ConfigurationInvalidException $e) {
+            $this->logger->critical('MQTT configuration is invalid: ' . $e->getMessage(), ['exception' => $e]);
+            throw new \RuntimeException('MQTT configuration error. Please check your settings.', 0, $e);
+        } catch (ConnectingToBrokerFailedException $e) {
+            $this->logger->critical('Failed to connect to MQTT broker: ' . $e->getMessage(), ['exception' => $e]);
+            throw new \RuntimeException('Could not connect to MQTT broker. Please check your network and broker settings.', 0, $e);
+        } catch (DataTransferException $e) {
+            $this->logger->error('Data transfer error during MQTT connection: ' . $e->getMessage(), ['exception' => $e]);
+            throw new \RuntimeException('MQTT data transfer error. Please check your broker configuration.', 0, $e);
+        } catch (RepositoryException $e) {
+            $this->logger->error('Repository error during MQTT connection: ' . $e->getMessage(), ['exception' => $e]);
+            throw new \RuntimeException('MQTT repository error. Please check your broker configuration.', 0, $e);
         } catch (\Exception $e) {
-            $this->logger->error('Failed to connect to MQTT broker: ' . $e->getMessage());
-            throw $e;
+            $this->logger->critical('Unexpected error during MQTT connection: ' . $e->getMessage(), ['exception' => $e]);
+            throw new \RuntimeException('An unexpected error occurred while connecting to the MQTT broker.', 0, $e);
         }
+
     }
 
+    /**
+     * Subscribes to all relevant topics and enters the main processing loop.
+     */
     public function subscribe(): void
     {
+        // Subscribe to telemetry data from all sensors
         try {
-            // Subscribe to a wildcard topic for all sensors
-            $this->client->subscribe('sensors/+/data', function ($topic, $message) {
-                $this->handleMessage($topic, $message);
-            }, 1);
+            $this->client->subscribe(self::TOPIC_TELEMETRY, function (string $topic, string $message) {
+                $this->handleTelemetryMessage($topic, $message);
+            }, self::QOS_LEVEL_AT_LEAST_ONCE);
+            // Subscribe to status updates from all sensors
+            $this->client->subscribe(self::TOPIC_STATUS, function (string $topic, string $message) {
+                $this->handleStatusMessage($topic, $message);
+            }, self::QOS_LEVEL_AT_LEAST_ONCE);
+
+            $this->logger->info('Subscribed to telemetry and status topics.');
 
             $this->isRunning = true;
             while ($this->isRunning) {
-                $this->client->loop(true);
+                try {
+                    $this->client->loop(true);
+                } catch (\Exception $e) {
+                    $this->logger->error('MQTT loop interrupted. Attempting to reconnect.', ['exception' => $e]);
+                    // Implement a backoff strategy before reconnecting
+                    sleep(5);
+                    if (!$this->client->isConnected()) {
+                        $this->connect();
+                    }
+                }
             }
-        } catch (\Exception $e) {
-            $this->logger->error('Failed to subscribe to MQTT topics: ' . $e->getMessage());
-            throw $e;
+        } catch (DataTransferException $e) {
+            $this->logger->error('Data transfer error during MQTT subscription: ' . $e->getMessage(), ['exception' => $e]);
+            throw new \RuntimeException('MQTT data transfer error. Please check your broker configuration.', 0, $e);
+        } catch (RepositoryException $e) {
+            $this->logger->error('Repository error during MQTT subscription: ' . $e->getMessage(), ['exception' => $e]);
+            throw new \RuntimeException('MQTT repository error. Please check your broker configuration.', 0, $e);
         }
     }
 
-    private function handleMessage(string $topic, string $message): void
+    /**
+     * Handles incoming sensor data. This is the most critical part of the service.
+     */
+    private function handleTelemetryMessage(string $topic, string $message): void
     {
+        $topicParts = explode('/', $topic);
+        $sensorId = $topicParts[1] ?? null;
+
+        if (!$sensorId) {
+            $this->logger->warning('Received message on invalid telemetry topic.', ['topic' => $topic]);
+            return;
+        }
+
         try {
-            $data = json_decode($message, true, 512, JSON_THROW_ON_ERROR);
-            $entries = isset($data[0]) ? $data : [$data];
+            /** @var MqttTelemetryPayload $payload */
+            $payload = $this->serializer->deserialize($message, MqttTelemetryPayload::class, 'json');
 
-            $topicParts = explode('/', $topic);
-            $sensorId = $topicParts[1] ?? null;
+            // 1. Data Integrity Check
+            $expectedChecksum = hash('sha256', json_encode($payload->data));
+            if ($payload->checksum !== $expectedChecksum) {
+                throw new \Exception('Payload checksum mismatch. Data may be corrupted.');
+            }
 
-            if (!$sensorId) {
-                $this->logger->error('Invalid topic format, could not extract sensor ID.', ['topic' => $topic]);
-                return;
+            // 2. Validation
+            $violations = $this->validator->validate($payload);
+            if (count($violations) > 0) {
+                throw new \Exception('Payload validation failed: ' . (string) $violations);
             }
 
             $pointData = [];
-
-            foreach ($entries as $entry) {
-                // Add sensor_id to the entry for validation
-                $entry['sensor_id'] = $sensorId;
-
-                $violations = $this->validator->validate($entry, $this->getValidationConstraints());
-
-                if (count($violations) > 0) {
-                    $this->logger->warning('Received invalid data format.', [
-                        'entry' => $entry,
-                        'errors' => (string) $violations
-                    ]);
+            foreach ($payload->data as $dataType => $reading) {
+                // 3. Dynamic Data Type and Unit Validation
+                if (!$this->dataTypeRegistry->isValidDataType($dataType)) {
+                    $this->logger->warning('Received data for unregistered type.', ['sensor_id' => $sensorId, 'data_type' => $dataType]);
+                    continue; // Skip this data point
+                }
+                if (!$this->dataTypeRegistry->isValidUnitFor($dataType, $reading['unit'])) {
+                    $this->logger->warning('Received invalid unit for data type.', ['sensor_id' => $sensorId, 'data_type' => $dataType, 'unit' => $reading['unit']]);
                     continue;
                 }
 
-                $value = (float) $entry['value'];
-                $this->sensorAlertService->checkAndTriggerAlert($sensorId, $entry['data_type'], $value);
+                // 4. Data Normalization
+                $canonicalValue = $this->unitConversionService->convertToCanonical($reading['value'], $reading['unit']);
+                $canonicalUnit = $this->dataTypeRegistry->getCanonicalUnitFor($dataType);
 
+                // 5. Alerting
+                $this->sensorAlertService->checkAndTriggerAlert($sensorId, $dataType, $canonicalValue);
+
+                // 6. Prepare for Database Ingestion
                 $pointData[] = [
-                    'measurement' => 'sensorData',
+                    'measurement' => 'sensor_telemetry',
                     'tags' => [
                         'sensor_id' => $sensorId,
-                        'data_type' => $entry['data_type'],
-                        'unit' => $entry['unit'],
+                        'data_type' => $dataType,
+                        'unit' => $canonicalUnit, // Store the canonical unit
                     ],
                     'fields' => [
-                        'value' => $value,
+                        'value' => $canonicalValue, // Store the normalized value
                     ],
-                    'time' => $entry['time']
+                    'time' => (new \DateTimeImmutable($payload->timestamp))->format('c'),
                 ];
             }
 
+            // 7. Write to Database
             if (!empty($pointData)) {
                 $this->influxDBService->writeData($pointData);
+                $this->logger->info('Successfully processed and stored telemetry data.', ['sensor_id' => $sensorId, 'points' => count($pointData)]);
             }
-        } catch (\JsonException $e) {
-            $this->logger->error('Invalid JSON received on topic.', ['topic' => $topic, 'error' => $e->getMessage()]);
+
+            // 8. Send Acknowledgement
+            $this->publishAck($sensorId, $payload->messageId, true, 'Data processed successfully.');
+
         } catch (\Exception $e) {
-            $this->logger->error('Failed to process MQTT message.', [
-                'topic' => $topic,
+            $this->logger->error('Failed to process telemetry message.', [
+                'sensor_id' => $sensorId,
+                'error' => $e->getMessage(),
                 'message' => $message,
-                'error' => $e->getMessage()
+            ]);
+            // Publish to Dead Letter Queue for manual inspection
+            $this->client->publish(self::TOPIC_DLQ, $message, self::QOS_LEVEL_AT_LEAST_ONCE);
+
+            // Acknowledge failure to the sensor
+            if (isset($payload) && $payload->messageId) {
+                $this->publishAck($sensorId, $payload->messageId, false, 'Processing failed: ' . $e->getMessage());
+            }
+        }
+    }
+
+    /**
+     * Publishes an acknowledgement message back to the sensor.
+     * @throws \JsonException
+     */
+    private function publishAck(string $sensorId, string $messageId, bool $success, string $details): void
+    {
+        $ackTopic = sprintf(self::TOPIC_ACK_BASE, $sensorId);
+        $ackPayload = json_encode([
+            'ack_for' => $messageId,
+            'status' => $success ? 'success' : 'failure',
+            'details' => $details,
+            'timestamp' => time(),
+        ], JSON_THROW_ON_ERROR);
+        try {
+            $this->client->publish($ackTopic, $ackPayload, self::QOS_LEVEL_AT_LEAST_ONCE);
+        } catch (DataTransferException $e) {
+            $this->logger->error('Failed to publish acknowledgement message.', [
+                'sensor_id' => $sensorId,
+                'message_id' => $messageId,
+                'error' => $e->getMessage(),
+            ]);
+        } catch (RepositoryException $e) {
+            $this->logger->error('Repository error while publishing acknowledgement.', [
+                'sensor_id' => $sensorId,
+                'message_id' => $messageId,
+                'error' => $e->getMessage(),
+            ]);
+        } catch (\Exception $e) {
+            $this->logger->error('Unexpected error while publishing acknowledgement.', [
+                'sensor_id' => $sensorId,
+                'message_id' => $messageId,
+                'error' => $e->getMessage(),
             ]);
         }
     }
 
-    private function getValidationConstraints(): Assert\Collection
+    /**
+     * Sends a control command to a specific sensor.
+     * This method would be called by other services in your application.
+     */
+    public function sendCommand(string $sensorId, MqttControlPayload $payload): void
     {
-        // Reusing the same validation constraints as the HTTP endpoint
-        return new Assert\Collection([
-            'fields' => [
-                'time' => new Assert\Required([new Assert\Type('string'), new Assert\NotBlank()]),
-                'sensor_id' => new Assert\Required([new Assert\Type('string'), new Assert\NotBlank()]),
-                'data_type' => new Assert\Required([new Assert\Type('string'), new Assert\NotBlank()]),
-                'value' => new Assert\Required([new Assert\Type('numeric'), new Assert\NotBlank()]),
-                'unit' => new Assert\Required([new Assert\Type('string'), new Assert\NotBlank()]),
-            ],
-            'allowExtraFields' => true, // Be more lenient with extra fields from sensors
-        ]);
+        $commandTopic = sprintf(self::TOPIC_COMMAND_BASE, $sensorId);
+        $jsonPayload = $this->serializer->serialize($payload, 'json');
+
+        try {
+            $this->client->publish($commandTopic, $jsonPayload, self::QOS_LEVEL_EXACTLY_ONCE);
+            $this->logger->info('Sent command to sensor.', ['sensor_id' => $sensorId, 'command' => $payload->command]);
+        } catch (DataTransferException $e) {
+            $this->logger->error('Failed to send command to sensor.', [
+                'sensor_id' => $sensorId,
+                'command' => $payload->command,
+                'error' => $e->getMessage(),
+            ]);
+        } catch (RepositoryException $e) {
+            $this->logger->error('Repository error while sending command to sensor.', [
+                'sensor_id' => $sensorId,
+                'command' => $payload->command,
+                'error' => $e->getMessage(),
+            ]);
+        }
     }
 
+    /**
+     * Processes online/offline status messages from sensors.
+     * @throws \JsonException
+     */
+    private function handleStatusMessage(string $topic, string $message): void
+    {
+        $topicParts = explode('/', $topic);
+        $sensorId = $topicParts[1] ?? null;
+        $data = json_decode($message, true, 512, JSON_THROW_ON_ERROR);
+        $status = $data['status'] ?? 'unknown';
+
+        if ($sensorId) {
+            $sensor = $this->sensorRepository->findOneBy(['uniqueId' => $sensorId]);
+            if ($sensor) {
+                $sensor->setStatus($status);
+                $sensor->setLastSeen(new \DateTimeImmutable());
+                $this->sensorRepository->save($sensor, true);
+                $this->logger->info('Updated sensor status.', ['sensor_id' => $sensorId, 'status' => $status]);
+            }
+        }
+    }
+
+    /**
+     * Gracefully disconnects from the MQTT broker.
+     */
     public function disconnect(): void
     {
         if ($this->client->isConnected()) {
             $this->isRunning = false;
-            $this->client->publish('sensor/status', json_encode(['id' => $this->clientId, 'status' => 'offline']), 1);
+            $this->client->publish(sprintf('gateways/%s/status', $this->clientId), json_encode(['status' => 'offline', 'timestamp' => time()]), self::QOS_LEVEL_AT_LEAST_ONCE);
             $this->client->disconnect();
+            $this->logger->info('MQTT service disconnected.');
         }
     }
 }
