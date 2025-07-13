@@ -23,7 +23,7 @@ class UserSubscriptionController extends AbstractController
     public function __construct(private readonly EntityManagerInterface $entityManager, private readonly SubscriptionService $subscriptionService, private readonly SubscriptionDiscountRepository $subscriptionDiscountRepository)
     {}
 
-    #[Route('', name: 'get_subscription', methods: ['GET'])]
+    #[Route('/?', name: 'get_subscription', methods: ['GET'])]
     public function getCurrentSubscription(): JsonResponse
     {
         /** @var User $user */
