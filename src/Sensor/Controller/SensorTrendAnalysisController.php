@@ -15,7 +15,7 @@ class SensorTrendAnalysisController extends AbstractController
     {
     }
 
-    #[Route('/{dataType}', name: 'api.sensors.trends', methods: ['GET'])]
+    #[Route('/{dataType}', name: 'get', methods: ['GET'])]
     public function getSensorTrends(string $dataType): JsonResponse
     {
         /** @var UserInterface $user */

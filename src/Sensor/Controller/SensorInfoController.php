@@ -6,6 +6,7 @@ namespace App\Sensor\Controller;
 
 use App\Sensor\Entity\Sensor;
 use App\Sensor\Entity\SensorAccess;
+use App\Sensor\Repository\SensorRepository;
 use App\Shared\Service\InfluxDBService;
 use App\User\Entity\User;
 use Doctrine\ORM\EntityManagerInterface;
@@ -32,6 +33,19 @@ class SensorInfoController extends AbstractController
         private readonly SerializerInterface $serializer,
         private readonly ValidatorInterface $validator,
     ) {}
+
+    #[Route('/stats', name: 'stats', methods: ['GET'])]
+    public function getStats(SensorRepository $sensorRepository): JsonResponse
+    {
+        $user = $this->getUser();
+        $response = [
+            'total_count' => count($user->getSensors()),
+            'total_online' => $sensorRepository->countOnlineSensorsForUser($user->getId()),
+            'total_alert' => $sensorRepository->countAlertSensorsForUser($user->getId()),
+            'total_offline' => $sensorRepository->countOfflineSensorsForUser($user->getId()),
+        ];
+        return $this->json($response);
+    }
 
     /**
      * List all sensors that belong to the current user
