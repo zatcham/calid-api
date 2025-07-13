@@ -58,8 +58,9 @@ class TrendAnalysisService
         $currentValue = $currentMonthData[0]['_value'];
         $previousValue = $previousMonthData[0]['_value'];
         $difference = $currentValue - $previousValue;
+        $userSettings = $user->getUserSettings();
 
-        if ($dataType === 'temperature' && $user->getUserSettings()->getUnits() === 'imperial') {
+        if ($dataType === 'temperature' && $userSettings && $userSettings->getUnits() === 'imperial') {
             $currentValue = $this->unitConversionService->convertToImperial($currentValue, 'C');
             $previousValue = $this->unitConversionService->convertToImperial($previousValue, 'C');
             $difference = $currentValue - $previousValue;
