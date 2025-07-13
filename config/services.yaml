@@ -63,10 +63,14 @@ services:
     App\Service\MqttSensorService:
         arguments:
             $host: '%env(MQTT_HOST)%'
-            $port: '%env(MQTT_PORT)%'
+            $port: '%env(int:MQTT_PORT)%' # Ensure port is cast to an integer
             $username: '%env(MQTT_USERNAME)%'
             $password: '%env(MQTT_PASSWORD)%'
             $clientId: '%env(MQTT_CLIENT_ID)%'
+            $influxDBService: '@App\Service\InfluxDBService'
+            $logger: '@logger'
+            $sensorAlertService: '@App\Service\SensorAlertService'
+            $validator: '@validator'
     App\Service\SubscriptionInvoiceService:
         arguments:
             $pdfDirectory: '%kernel.project_dir%/public/invoices'
