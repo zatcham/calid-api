@@ -42,7 +42,7 @@ class UserNotificationController extends AbstractController
         return new JsonResponse($notificationsArray, 200);
     }
 
-    #[Route('/{id}/clear', name: 'api.user.notification-delete', methods: ['POST'])]
+    #[Route('/{id}/clear', name: 'delete', methods: ['POST'])]
     public function clearNotification(int $id, NotificationRepository $notificationRepository, EntityManagerInterface $entityManager): JsonResponse
     {
         $notification = $notificationRepository->find($id);

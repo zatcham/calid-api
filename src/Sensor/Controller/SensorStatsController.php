@@ -14,7 +14,7 @@ use Symfony\Component\Routing\Attribute\Route;
 /**
  * API Controller for sensor statistics
  */
-#[Route('/api/v1/sensors/stats', name: 'api.v1.sensors.stats.')]
+#[Route('/api/v1/sensor-stats', name: 'api.v1.sensors.stats.')]
 class SensorStatsController extends AbstractController
 {
     /**
