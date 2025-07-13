@@ -2,67 +2,74 @@
 
 namespace App\Service;
 
-use App\Service\InfluxDBService;
+use App\Entity\Sensor;
+use App\Exception\NoDataException;
+use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Component\Security\Core\User\UserInterface;
 
 class TrendAnalysisService
 {
-    private InfluxDBService $influxDBService;
-    private UnitConversionService $unitConversionService;
-
-    public function __construct(InfluxDBService $influxDBService, UnitConversionService $unitConversionService)
-    {
-        $this->influxDBService = $influxDBService;
-        $this->unitConversionService = $unitConversionService;
+    public function __construct(
+        private readonly InfluxDBService $influxDBService,
+        private readonly UnitConversionService $unitConversionService,
+        private readonly EntityManagerInterface $entityManager // <-- New dependency
+    ) {
     }
 
-    public function getTemperatureTrendsPastMonth($user): array
+    public function getTrendsForDataTypePastMonth(UserInterface $user, string $dataType): array
     {
-        $currentMonthQuery = sprintf(
-            'from(bucket: "%s")
-                    |> range(start: -30d)
-                    |> filter(fn: (r) => r._measurement == "temperature")
-                    |> mean()',
-            $_ENV['INFLUXDB_BUCKET']
-        );
-        $currentMonthData = $this->influxDBService->queryData($currentMonthQuery);
+        // 1. Get the list of sensor IDs for the current user from the main database.
+        $sensorRepo = $this->entityManager->getRepository(Sensor::class);
+        $sensors = $sensorRepo->findBy(['user' => $user]);
 
-        $previousMonthQuery = sprintf(
-            'from(bucket: "%s")
-                    |> range(start: -60d, stop: -30d)
-                    |> filter(fn: (r) => r._measurement == "temperature")
-                    |> mean()',
-            $_ENV['INFLUXDB_BUCKET']
-        );
+        // If the user has no sensors, we can stop here.
+        if (empty($sensors)) {
+            throw new NoDataException('No sensors found for this user.');
+        }
+
+        // Create a simple array of just the sensor IDs.
+        $sensorIds = array_map(static fn(Sensor $sensor) => $sensor->getId(), $sensors);
+
+        // 2. Build and execute the InfluxDB query filtered by the user's sensor IDs.
+        $safeDataType = htmlspecialchars($dataType, ENT_QUOTES, 'UTF-8');
+
+        // This Flux query now filters by a specific list of sensor IDs.
+        $fluxQuery = '
+            from(bucket: "%s")
+                |> range(start: %s)
+                |> filter(fn: (r) => r._measurement == "sensorData" and r.data_type == "%s")
+                |> filter(fn: (r) => contains(value: r.sensor_id, set: %s))
+                |> mean()';
+
+        // Format the PHP array of IDs into a Flux-compatible array string.
+        $sensorIdsFluxArray = json_encode($sensorIds);
+
+        $currentMonthQuery = sprintf($fluxQuery, $_ENV['INFLUXDB_BUCKET'], '-30d', $safeDataType, $sensorIdsFluxArray);
+        $previousMonthQuery = sprintf($fluxQuery, $_ENV['INFLUXDB_BUCKET'], '-60d, stop: -30d', $safeDataType, $sensorIdsFluxArray);
+
+        $currentMonthData = $this->influxDBService->queryData($currentMonthQuery);
         $previousMonthData = $this->influxDBService->queryData($previousMonthQuery);
 
-        $currentTemperature = $currentMonthData[0]['_value'] ?? 0;
-        $previousTemperature = $previousMonthData[0]['_value'] ?? 0;
-        $temperatureDifference = $currentTemperature - $previousTemperature;
+        // Throw our custom exception if no data is found for the user's sensors.
+        if (empty($currentMonthData) || empty($previousMonthData) || !isset($currentMonthData[0]['_value']) || !isset($previousMonthData[0]['_value'])) {
+            throw new NoDataException('Trend data is not yet available for your sensors.');
+        }
 
-        $trendMessages = [ // TODO : check if all sensors near user etc
-            $temperatureDifference > 0 ? "You might want to turn on the AC" : "You might want to turn on the heater",
-            $temperatureDifference > 0 ? "It's getting hotter this month" : "It's getting cooler across all your sensors"
-        ];
+        $currentValue = $currentMonthData[0]['_value'];
+        $previousValue = $previousMonthData[0]['_value'];
+        $difference = $currentValue - $previousValue;
 
-        // Convert temperatures if user prefers imperial units
-        if ($user->getUserSettings()->getUnits() === 'imperial') {
-            $currentTemperature = $this->unitConversionService->convertToImperial($currentTemperature, 'C');
-            $previousTemperature = $this->unitConversionService->convertToImperial($previousTemperature, 'C');
-            $temperatureDifference = $currentTemperature - $previousTemperature;
-            $trendMessages[] = $temperatureDifference > 0 ? sprintf("%.1f°F hotter this month", $temperatureDifference)
-                : sprintf("%.1f°F cooler this month", abs($temperatureDifference));
-        } else {
-            $trendMessages[] = $temperatureDifference > 0 ? sprintf("%.1f°C hotter this month", $temperatureDifference)
-                : sprintf("%.1f°C cooler this month", abs($temperatureDifference));
+        if ($dataType === 'temperature' && $user->getUserSettings()->getUnits() === 'imperial') {
+            $currentValue = $this->unitConversionService->convertToImperial($currentValue, 'C');
+            $previousValue = $this->unitConversionService->convertToImperial($previousValue, 'C');
+            $difference = $currentValue - $previousValue;
         }
 
         return [
-            'current_temperature' => $currentTemperature,
-            'previous_temperature' => $previousTemperature,
-            'temperature_difference' => $temperatureDifference,
-            'trend_messages' => $trendMessages
+            'data_type' => $safeDataType,
+            'current_period_average' => $currentValue,
+            'previous_period_average' => $previousValue,
+            'difference' => $difference,
         ];
-
-        // TODO : Add user_id field to Influx
     }
 }
