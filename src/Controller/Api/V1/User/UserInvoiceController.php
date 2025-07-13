@@ -14,7 +14,7 @@ class UserInvoiceController extends AbstractController
     public function __construct(private SubscriptionInvoiceService $invoiceService)
     {}
 
-    #[Route('/', name: 'list', methods: ['GET'])]
+    #[Route('/?', name: 'list', methods: ['GET'])]
     public function list(): JsonResponse
     {
         $user = $this->getUser();
