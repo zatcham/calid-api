@@ -75,3 +75,7 @@ services:
     App\Service\SubscriptionInvoiceService:
         arguments:
             $pdfDirectory: '%kernel.project_dir%/public/invoices'
+    App\Service\InfluxQueryBuilder:
+        arguments:
+            # Bind the $influxDbBucket constructor argument to the env var
+            $influxDbBucket: '%env(INFLUXDB_BUCKET)%'
