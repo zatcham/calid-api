@@ -28,7 +28,7 @@ class TrendAnalysisService
         }
 
         // Create a simple array of just the sensor IDs.
-        $sensorIds = array_map(static fn(Sensor $sensor) => $sensor->getId(), $sensors);
+        $sensorIds = array_map(static fn(Sensor $sensor) => $sensor->getUniqueId(), $sensors);
 
         // 2. Build and execute the InfluxDB query filtered by the user's sensor IDs.
         $safeDataType = htmlspecialchars($dataType, ENT_QUOTES, 'UTF-8');
