@@ -14,7 +14,7 @@ RUN apk add --no-cache \
 
 # Configure and install PHP extensions
 RUN docker-php-ext-configure gd --with-freetype --with-jpeg \
-    && docker-php-ext-install -j$(nproc) gd zip xml pdo pdo_mysql intl # <-- Add intl here
+    && docker-php-ext-install -j$(nproc) gd zip xml pdo pdo_mysql intl pcntl # <-- Add intl here
 
 # Get Composer
 COPY --from=composer:latest /usr/bin/composer /usr/bin/composer
