@@ -1,0 +1,19 @@
+<?php
+
+namespace App\User\Service;
+
+use App\Subscription\Enum\SubscriptionTier;
+use App\User\Entity\User;
+
+/**
+ * Service for user feature operations.
+ *
+ */
+class UserFeatureService
+{
+    public function updateUserFeatures(User $user, SubscriptionTier $tier) : void
+    {
+        $features = $tier->getFeatures();
+
+    }
+}

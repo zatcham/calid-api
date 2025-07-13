@@ -1,7 +1,8 @@
 controllers:
     resource:
-        path: ../src/Controller/
-        namespace: App\Controller
+        # The path should be ../src/ relative to the config directory
+        path: ../src/
+        namespace: App
     type: attribute
 
 app_root:
@@ -12,7 +13,7 @@ app_root:
         permanent: true
 
 api_login_check:
-    path: /api/login_check
+    path: /api/auth/token
 
 api_refresh_token:
-    path: /api/token/refresh
+    path: /api/auth/refresh
