@@ -68,7 +68,7 @@ services:
             $username: '%env(MQTT_USERNAME)%'
             $password: '%env(MQTT_PASSWORD)%'
             $clientId: '%env(MQTT_CLIENT_ID)%'
-            $tlsStatus: '%env(bool:MQTT_TLS_STATUS)%'
+            $useTls: '%env(bool:MQTT_TLS_STATUS)%'
             $influxDBService: '@App\Shared\Service\InfluxDBService'
             $logger: '@logger'
             $sensorAlertService: '@App\Alerts\Service\SensorAlertService'
