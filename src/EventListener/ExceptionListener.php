@@ -1,0 +1,46 @@
+<?php
+
+namespace App\EventListener;
+
+use App\Exception\NoDataException;
+use Psr\Log\LoggerInterface;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Event\ExceptionEvent;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
+
+class ExceptionListener
+{
+    public function __construct(private readonly LoggerInterface $logger)
+    {
+    }
+
+    public function onKernelException(ExceptionEvent $event): void
+    {
+        $exception = $event->getThrowable();
+        $response = new JsonResponse();
+
+        switch (true) {
+            case $exception instanceof NoDataException:
+                $response->setData(['message' => $exception->getMessage()]);
+                $response->setStatusCode(Response::HTTP_NOT_FOUND);
+                break;
+
+            case $exception instanceof HttpExceptionInterface:
+                $response->setData(['message' => $exception->getMessage()]);
+                $response->setStatusCode($exception->getStatusCode());
+                $response->headers->replace($exception->getHeaders());
+                break;
+
+            default:
+                $this->logger->error(
+                    sprintf('An unhandled exception occurred: %s', $exception->getMessage()),
+                    ['exception' => $exception]
+                );
+                $response->setData(['message' => 'An internal server error occurred.']);
+                $response->setStatusCode(Response::HTTP_INTERNAL_SERVER_ERROR);
+        }
+
+        $event->setResponse($response);
+    }
+}
