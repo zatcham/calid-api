@@ -32,7 +32,7 @@ security:
             stateless: true
             jwt: ~
             refresh_jwt:
-                check_path: /api/auth/refresh
+                check_path: gesdinet_jwt_refresh_token
         main:
             lazy: true
             form_login:
