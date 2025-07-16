@@ -15,5 +15,5 @@ app_root:
 api_login_check:
     path: /api/auth/token
 
-api_refresh_token:
-    path: /api/auth/refresh
+#api_refresh_token:
+#    path: /api/auth/refresh
