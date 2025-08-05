@@ -14,7 +14,7 @@ class SensorAccess
     #[ORM\Column]
     private ?int $id = null;
 
-    #[ORM\ManyToOne]
+    #[ORM\ManyToOne(inversedBy: "accessPermissions")]
     #[ORM\JoinColumn(nullable: false)]
     private ?Sensor $sensor = null;
 

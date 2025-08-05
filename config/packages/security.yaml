@@ -18,7 +18,7 @@ security:
         dev:
             pattern: ^/(_(profiler|wdt)|css|images|js)/
             security: false
-        api_login: # Alwaus make sure api is above main
+        api_login: # Alwaus make sure api auth is above main
             pattern: ^/api/auth
             stateless: true
             json_login:
@@ -26,13 +26,16 @@ security:
                 check_path: /api/auth/token #same as the route configured in config/routes.yaml
                 success_handler: lexik_jwt_authentication.handler.authentication_success
                 failure_handler: lexik_jwt_authentication.handler.authentication_failure
+            refresh_jwt:
+                check_path: api_token_refresh
+                provider: app_user_provider
+
         api:
             pattern: ^/api/*
             entry_point: jwt
             stateless: true
             jwt: ~
-            refresh_jwt:
-                check_path: gesdinet_jwt_refresh_token
+            refresh_jwt: ~
         main:
             lazy: true
             form_login:
