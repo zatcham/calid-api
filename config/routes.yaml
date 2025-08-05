@@ -15,5 +15,7 @@ app_root:
 api_login_check:
     path: /api/auth/token
 
-#api_refresh_token:
-#    path: /api/auth/refresh
+api_token_refresh:
+    path: /api/auth/refresh
+    methods: [POST]
+    controller: gesdinet.jwtrefreshtoken.controller::refresh
