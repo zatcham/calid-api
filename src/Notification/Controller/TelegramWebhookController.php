@@ -14,17 +14,31 @@ use Symfony\Component\Notifier\ChatterInterface;
 use Symfony\Component\Notifier\Message\ChatMessage;
 use Symfony\Component\Routing\Attribute\Route;
 
+/**
+ * Webhook controller for Telegram bot integration.
+ * PUBLIC ENDPOINT: Receives webhook callbacks from Telegram.
+ * Security is handled by secret token validation in the request.
+ */
 class TelegramWebhookController extends AbstractController
 {
-    public function __construct(private readonly EntityManagerInterface $entityManager, private readonly string $telegramBotToken, private readonly TelegramNotificationService $telegramNotificationService, private readonly ChatterInterface $chatter)
-    {
+    public function __construct(
+        private readonly EntityManagerInterface $entityManager,
+        private readonly string $telegramBotToken,
+        private readonly TelegramNotificationService $telegramNotificationService,
+        private readonly ChatterInterface $chatter,
+        private readonly string $telegramWebhookSecret,
+    ) {
     }
 
+    /**
+     * PUBLIC ENDPOINT: Handles incoming Telegram webhook callbacks.
+     * Security is validated via X-Telegram-Bot-Api-Secret-Token header.
+     */
     #[Route('/api/v1/webhook/telegram', name: 'api.webhook.telegram', methods: ['POST'])]
     public function handleWebhook(Request $request): JsonResponse
     {
         // Handle incoming webhook
-        if ($request->headers->get('X-Telegram-Bot-Api-Secret-Token') !== '***REMOVED***') {
+        if ($request->headers->get('X-Telegram-Bot-Api-Secret-Token') !== $this->telegramWebhookSecret) {
             return new JsonResponse(['error' => 'Unauthorized'], Response::HTTP_UNAUTHORIZED);
         }
 

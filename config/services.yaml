@@ -64,6 +64,7 @@ services:
     App\Notification\Controller\TelegramWebhookController:
         arguments:
             $telegramBotToken: '%env(resolve:TELEGRAM_BOT_TOKEN)%'
+            $telegramWebhookSecret: '%env(resolve:TELEGRAM_WEBHOOK_SECRET)%'
     App\Mqtt\Service\MqttSensorService:
         arguments:
             $host: '%env(MQTT_HOST)%'
@@ -87,3 +88,13 @@ services:
     App\Auth\Service\PasskeyService:
         arguments:
             $rpId: '%env(WEBAUTHN_RP_ID)%'
+
+    App\Subscription\Service\StripePaymentService:
+        arguments:
+            $stripeSecretKey: '%env(STRIPE_SECRET_KEY)%'
+            $stripeWebhookSecret: '%env(STRIPE_WEBHOOK_SECRET)%'
+            $appUrl: '%env(VUE_APP_URL)%'
+
+    App\Shared\EventListener\ExceptionListener:
+        arguments:
+            $appEnv: '%env(APP_ENV)%'
