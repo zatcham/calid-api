@@ -4,3 +4,15 @@ framework:
       policy: 'sliding_window'
       limit: 100
       interval: '1 minute'
+    two_factor_verify:
+      policy: 'sliding_window'
+      limit: 5
+      interval: '1 minute'
+    two_factor_email:
+      policy: 'sliding_window'
+      limit: 3
+      interval: '5 minutes'
+    passkey_login:
+      policy: 'sliding_window'
+      limit: 10
+      interval: '1 minute'

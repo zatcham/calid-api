@@ -55,6 +55,8 @@ security:
     # Note: Only the *first* access control that matches will be used
     access_control:
         - { path: ^/api/auth/(login|token|refresh|signup), roles: PUBLIC_ACCESS }
+        - { path: ^/api/auth/2fa/(login|verify|email/send), roles: PUBLIC_ACCESS }
+        - { path: ^/api/auth/passkey/login, roles: PUBLIC_ACCESS }
         - { path: ^/api/docs, roles: PUBLIC_ACCESS }
         - { path: ^/api/v1/webhook/telegram, roles: PUBLIC_ACCESS }
         - { path: ^/api/v1/login/approval, roles: PUBLIC_ACCESS }

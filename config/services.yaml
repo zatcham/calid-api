@@ -19,7 +19,10 @@ services:
             - '../src/DependencyInjection/'
             - '../src/Entity/'
             - '../src/Kernel.php'
-            - '../src/Shared/DataFixtures/'
+
+    App\Shared\DataFixtures\:
+        resource: '../src/Shared/DataFixtures/'
+        tags: ['doctrine.fixture.orm']
 
     App\Shared\Service\InfluxDBService:
         arguments:
@@ -80,3 +83,7 @@ services:
         arguments:
             # Bind the $influxDbBucket constructor argument to the env var
             $influxDbBucket: '%env(INFLUXDB_BUCKET)%'
+
+    App\Auth\Service\PasskeyService:
+        arguments:
+            $rpId: '%env(WEBAUTHN_RP_ID)%'
