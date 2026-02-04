@@ -1,0 +1,100 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional //EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml">
+<head>
+    <meta content="text/html; charset=utf-8" http-equiv="Content-Type"/>
+    <meta content="width=device-width" name="viewport"/>
+    <meta content="IE=edge" http-equiv="X-UA-Compatible"/>
+    <title>Failed Login Attempt</title>
+    <style type="text/css">
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: Arial, Helvetica, sans-serif;
+        }
+        table, td, tr {
+            vertical-align: top;
+            border-collapse: collapse;
+        }
+        .button {
+            background-color: #2196F3;
+            border: none;
+            color: white;
+            padding: 15px 32px;
+            text-align: center;
+            text-decoration: none;
+            display: inline-block;
+            font-size: 16px;
+            border-radius: 8px;
+        }
+        .details-box {
+            background-color: #fff3cd;
+            border-radius: 8px;
+            padding: 15px;
+            margin: 15px 0;
+            border: 1px solid #ffc107;
+        }
+    </style>
+</head>
+<body style="margin: 0; padding: 0; background-color: #FFFFFF;">
+<table cellpadding="0" cellspacing="0" style="table-layout: fixed; min-width: 320px; background-color: #FFFFFF; width: 100%;" width="100%">
+    <tbody>
+    <tr>
+        <td>
+            <div style="max-width: 500px; margin: 0 auto; padding: 20px;">
+                <div style="text-align: center; padding: 20px 0;">
+                    <img src="https://i.imgur.com/EqeUXbD.png" style="max-width: 100%; height: auto;" width="500" alt="Calid"/>
+                </div>
+
+                <div style="border-top: 1px solid #BBBBBB; margin: 10px 0;"></div>
+
+                <h1 style="color: #d9534f; font-size: 23px; font-weight: bold; text-align: center; margin: 20px 0;">
+                    ⚠️ Failed Login Attempt Detected
+                </h1>
+
+                <div style="color: #555555; font-size: 15px; line-height: 1.5; text-align: center; padding: 10px;">
+                    <p style="margin: 0 0 15px 0;">
+                        Hi {{ user.firstName ?? 'there' }}, we detected a suspicious failed login attempt on your Calid account.
+                    </p>
+                </div>
+
+                <div class="details-box" style="background-color: #fff3cd; border-radius: 8px; padding: 15px; margin: 15px 0; border: 1px solid #ffc107;">
+                    <p style="margin: 5px 0;"><strong>IP Address:</strong> {{ ipAddress }}</p>
+                    {% if ipDetails.city is defined %}
+                    <p style="margin: 5px 0;"><strong>Location:</strong> {{ ipDetails.city }}, {{ ipDetails.region ?? '' }}, {{ ipDetails.country ?? '' }}</p>
+                    {% endif %}
+                    <p style="margin: 5px 0;"><strong>Time:</strong> {{ timestamp|date('Y-m-d H:i:s') }}</p>
+                    <p style="margin: 5px 0;"><strong>Browser/Device:</strong> {{ userAgent|slice(0, 80) }}{% if userAgent|length > 80 %}...{% endif %}</p>
+                </div>
+
+                <div style="color: #555555; font-size: 15px; line-height: 1.5; text-align: center; padding: 10px;">
+                    <p style="margin: 0 0 15px 0;">
+                        If this wasn't you, we recommend reviewing your account security settings:
+                    </p>
+                </div>
+
+                <div style="text-align: center; padding: 20px 0;">
+                    <a href="{{ accountUrl }}" class="button" style="background-color: #2196F3; border: none; color: white; padding: 15px 32px; text-align: center; text-decoration: none; display: inline-block; font-size: 16px; border-radius: 8px;">
+                        Review Account Security
+                    </a>
+                </div>
+
+                <div style="color: #555555; font-size: 14px; line-height: 1.5; text-align: center; padding: 10px;">
+                    <p style="margin: 0; color: #888;">
+                        If this was you attempting to log in, you can safely ignore this email.
+                    </p>
+                </div>
+
+                <div style="border-top: 1px solid #BBBBBB; margin: 20px 0 10px 0;"></div>
+
+                <div style="color: #999; font-size: 10px; text-align: center; padding: 10px;">
+                    <p style="margin: 0;">
+                        You are receiving this email because security notifications are enabled for your Calid account.
+                    </p>
+                </div>
+            </div>
+        </td>
+    </tr>
+    </tbody>
+</table>
+</body>
+</html>
