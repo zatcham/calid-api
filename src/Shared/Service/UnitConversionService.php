@@ -3,6 +3,9 @@
 
 namespace App\Shared\Service;
 
+use App\Shared\Enum\Unit;
+use InvalidArgumentException;
+
 /**
  * Service for unit conversion operations. It supports two main functions:
  * 1. `convertToCanonical`: Used during data ingestion to normalize all incoming
@@ -12,6 +15,20 @@ namespace App\Shared\Service;
  */
 class UnitConversionService
 {
+    private function resolveUnit(Unit|string $unit): Unit
+    {
+        if ($unit instanceof Unit) {
+            return $unit;
+        }
+
+        $unitEnum = Unit::fromString($unit);
+        if ($unitEnum === null) {
+            throw new InvalidArgumentException(sprintf('Unsupported unit "%s"', $unit));
+        }
+
+        return $unitEnum;
+    }
+
     /**
      * Converts a given value from its original unit to the system's canonical unit.
      * This is essential for data normalization.
@@ -20,20 +37,11 @@ class UnitConversionService
      * @param string $unit The original unit of the value (e.g., 'F', 'hPa').
      * @return float The converted value in its canonical unit.
      */
-    public function convertToCanonical(float $value, string $unit): float
+    public function convertToCanonical(float $value, Unit|string $unit): float
     {
-        return match (strtoupper($unit)) {
-            // Temperature
-            'F' => ($value - 32) * 5 / 9, // Fahrenheit to Celsius
-            'K' => $value - 273.15,      // Kelvin to Celsius
+        $unitEnum = $this->resolveUnit($unit);
 
-            // Pressure
-            'HPA' => $value * 100,       // Hectopascal to Pascal
-            'BAR' => $value * 100000,    // Bar to Pascal
-
-            // Assume other units ('C', '%', 'ppm') are already canonical
-            default => $value,
-        };
+        return $unitEnum->toCanonicalValue($value);
     }
 
     /**
@@ -43,16 +51,11 @@ class UnitConversionService
      * @param string $canonicalUnit The canonical unit of the value (e.g., 'C').
      * @return float The converted value in its imperial equivalent.
      */
-    public function convertToImperial(float $value, string $canonicalUnit): float
+    public function convertToImperial(float $value, Unit|string $canonicalUnit): float
     {
-        return match (strtoupper($canonicalUnit)) {
-            'C' => ($value * 9 / 5) + 32, // Celsius to Fahrenheit
-            'M' => $value * 3.28084,      // Meters to Feet
-            'L' => $value * 0.264172,     // Liters to Gallons
-            'KG' => $value * 2.20462,     // Kilograms to Pounds
-            'PA' => $value / 6895,       // Pascals to PSI (Pounds per square inch)
-            default => $value,            // No conversion needed for units like %
-        };
+        $unitEnum = $this->resolveUnit($canonicalUnit)->canonical();
+
+        return $unitEnum->toImperialValue($value);
     }
 
     /**
@@ -61,15 +64,25 @@ class UnitConversionService
      * @param string $canonicalUnit The canonical unit (e.g., 'C').
      * @return string The imperial unit symbol (e.g., 'F').
      */
-    public function convertUnitToImperial(string $canonicalUnit): string
+    public function convertUnitToImperial(Unit|string $canonicalUnit): string
     {
-        return match (strtoupper($canonicalUnit)) {
-            'C' => 'F',
-            'M' => 'ft',
-            'L' => 'gal',
-            'KG' => 'lbs',
-            'PA' => 'psi',
-            default => $canonicalUnit,
-        };
+        try {
+            $unitEnum = $this->resolveUnit($canonicalUnit)->canonical();
+
+            return $unitEnum->imperialSymbol();
+        } catch (InvalidArgumentException) {
+            return is_string($canonicalUnit) ? $canonicalUnit : '';
+        }
+    }
+
+    /**
+     * Returns the canonical unit string for a given unit.
+     *
+     * @param Unit|string $unit The unit to resolve (e.g., 'F', 'C').
+     * @return string The canonical unit string (e.g., 'C').
+     */
+    public function canonicalUnit(Unit|string $unit): string
+    {
+        return $this->resolveUnit($unit)->canonical()->value;
     }
 }
