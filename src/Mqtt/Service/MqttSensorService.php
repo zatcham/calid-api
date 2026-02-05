@@ -6,6 +6,7 @@ use App\Alerts\Service\SensorAlertService;
 use App\Mqtt\DTO\MqttControlPayload;
 use App\Mqtt\DTO\MqttTelemetryPayload;
 use App\Sensor\Repository\SensorRepository;
+use App\Shared\Service\DataNormalisationService;
 use App\Shared\Service\InfluxDBService;
 use App\Shared\Service\UnitConversionService;
 use PhpMqtt\Client\ConnectionSettings;
@@ -54,7 +55,8 @@ class MqttSensorService
         private readonly SerializerInterface $serializer,
         private readonly DataTypeRegistryService $dataTypeRegistry,
         private readonly UnitConversionService $unitConversionService,
-        private readonly SensorRepository $sensorRepository
+        private readonly SensorRepository $sensorRepository,
+        private readonly DataNormalisationService $dataNormalisationService
     ) {
         $this->client = new MqttClient($this->host, $this->port, $this->clientId);
     }
@@ -167,33 +169,25 @@ class MqttSensorService
 
             $pointData = [];
             foreach ($payload->data as $dataType => $reading) {
-                // 3. Dynamic Data Type and Unit Validation
-                if (!$this->dataTypeRegistry->isValidDataType($dataType)) {
-                    $this->logger->warning('Received data for unregistered type.', ['sensor_id' => $sensorId, 'data_type' => $dataType]);
-                    continue; // Skip this data point
-                }
-                if (!$this->dataTypeRegistry->isValidUnitFor($dataType, $reading['unit'])) {
-                    $this->logger->warning('Received invalid unit for data type.', ['sensor_id' => $sensorId, 'data_type' => $dataType, 'unit' => $reading['unit']]);
+                $normalised = $this->dataNormalisationService->normalizeReading($dataType, $reading);
+                if ($normalised === null) {
                     continue;
                 }
 
-                // 4. Data Normalization
-                $canonicalValue = $this->unitConversionService->convertToCanonical($reading['value'], $reading['unit']);
-                $canonicalUnit = $this->dataTypeRegistry->getCanonicalUnitFor($dataType);
+                $canonicalValue = $normalised['value'];
+                $canonicalUnit = $normalised['unit'];
 
-                // 5. Alerting
                 $this->sensorAlertService->checkAndTriggerAlert($sensorId, $dataType, $canonicalValue);
 
-                // 6. Prepare for Database Ingestion
                 $pointData[] = [
                     'measurement' => 'sensor_telemetry',
                     'tags' => [
                         'sensor_id' => $sensorId,
                         'data_type' => $dataType,
-                        'unit' => $canonicalUnit, // Store the canonical unit
+                        'unit' => $canonicalUnit,
                     ],
                     'fields' => [
-                        'value' => $canonicalValue, // Store the normalized value
+                        'value' => $canonicalValue,
                     ],
                     'time' => (new \DateTimeImmutable($payload->timestamp))->format('c'),
                 ];
@@ -322,3 +316,4 @@ class MqttSensorService
         }
     }
 }
+

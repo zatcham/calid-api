@@ -15,7 +15,7 @@ class MqttControlPayload
     public string $commandId;
 
     #[Assert\NotBlank]
-    #[Assert\Choice(['REBOOT', 'SET_INTERVAL', 'FIRMWARE_UPDATE'])]
+    #[Assert\Choice(['REBOOT', 'SET_INTERVAL', 'FIRMWARE_UPDATE', 'CALIBRATE'])]
     public string $command;
 
     #[Assert\Type('array')]

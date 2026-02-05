@@ -3,6 +3,8 @@
 
 namespace App\Mqtt\Service;
 
+use App\Shared\Enum\Unit;
+
 /**
  * A centralized service that acts as the source of truth for all valid
  * data types and their canonical units. In a real-world application,
@@ -12,20 +14,20 @@ class DataTypeRegistryService
 {
     private const DATA_TYPES = [
         'temperature' => [
-            'canonical_unit' => 'C',
-            'valid_units' => ['C', 'F', 'K'],
+            'canonical_unit' => Unit::CELSIUS->value,
+            'valid_units' => [Unit::CELSIUS->value, Unit::FAHRENHEIT->value, Unit::KELVIN->value],
         ],
         'humidity' => [
-            'canonical_unit' => '%',
-            'valid_units' => ['%'],
+            'canonical_unit' => Unit::PERCENT->value,
+            'valid_units' => [Unit::PERCENT->value],
         ],
         'pressure' => [
-            'canonical_unit' => 'Pa',
-            'valid_units' => ['Pa', 'hPa', 'bar'],
+            'canonical_unit' => Unit::HECTOPASCAL->value,
+            'valid_units' => [Unit::HECTOPASCAL->value, Unit::PASCAL->value, Unit::BAR->value],
         ],
         'co2' => [
-            'canonical_unit' => 'ppm',
-            'valid_units' => ['ppm'],
+            'canonical_unit' => Unit::PARTS_PER_MILLION->value,
+            'valid_units' => [Unit::PARTS_PER_MILLION->value],
         ],
     ];
 
@@ -39,7 +41,13 @@ class DataTypeRegistryService
         if (!$this->isValidDataType($dataType)) {
             return false;
         }
-        return in_array($unit, self::DATA_TYPES[$dataType]['valid_units'], true);
+
+        $unitEnum = Unit::fromString($unit);
+        if ($unitEnum === null) {
+            return false;
+        }
+
+        return in_array($unitEnum->value, self::DATA_TYPES[$dataType]['valid_units'], true);
     }
 
     public function getCanonicalUnitFor(string $dataType): ?string
