@@ -9,10 +9,18 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Security\Http\Attribute\IsGranted;
 use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
+use OpenApi\Attributes as OA;
 
-#[Route('/api/sensor/m2m', name: 'api.sensor.m2m.')]
+/**
+ * M2M (Machine-to-Machine) API controller for sensor data ingestion as backup to MQTT.
+ * These endpoints are authenticated via API keys, not user sessions.
+ * Security is handled by the M2M authenticator, not IsGranted attributes.
+ */
+#[Route('/api/v1/sensor/m2m', name: 'api.sensor.m2m.')]
+#[OA\Tag(name: 'Sensor - M2M API', description: 'Endpoints for machine-to-machine sensor data ingestion')]
 class SensorApiController extends AbstractController
 {
     public function __construct(
@@ -20,6 +28,7 @@ class SensorApiController extends AbstractController
     ) {}
 
     #[Route('/data', name: 'data-write', methods: ['POST'])]
+    #[OA\Post(description: 'Write data from sensor to DB')]
     public function writeData(
         Request $request,
         InfluxDBService $influxDBService,

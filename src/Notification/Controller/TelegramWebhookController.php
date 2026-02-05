@@ -13,12 +13,14 @@ use Symfony\Component\Notifier\Bridge\Telegram\TelegramOptions;
 use Symfony\Component\Notifier\ChatterInterface;
 use Symfony\Component\Notifier\Message\ChatMessage;
 use Symfony\Component\Routing\Attribute\Route;
+use OpenApi\Attributes as OA;
 
 /**
  * Webhook controller for Telegram bot integration.
  * PUBLIC ENDPOINT: Receives webhook callbacks from Telegram.
  * Security is handled by secret token validation in the request.
  */
+#[OA\Tag(name: 'Webhooks', description: 'Endpoints for handling webhook callbacks from external services')]
 class TelegramWebhookController extends AbstractController
 {
     public function __construct(
@@ -35,6 +37,7 @@ class TelegramWebhookController extends AbstractController
      * Security is validated via X-Telegram-Bot-Api-Secret-Token header.
      */
     #[Route('/api/v1/webhook/telegram', name: 'api.webhook.telegram', methods: ['POST'])]
+    #[OA\Post(description: 'Endpoint for Telegram bot webhook callbacks')]
     public function handleWebhook(Request $request): JsonResponse
     {
         // Handle incoming webhook

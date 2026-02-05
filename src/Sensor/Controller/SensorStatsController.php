@@ -10,11 +10,14 @@ use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 /**
- * API Controller for sensor statistics
+ * API Controller for sensor statistics.
+ * All endpoints require authentication.
  */
 #[Route('/api/v1/sensor-stats', name: 'api.v1.sensors.stats.')]
+#[IsGranted('IS_AUTHENTICATED_FULLY')]
 class SensorStatsController extends AbstractController
 {
     /**
@@ -22,7 +25,7 @@ class SensorStatsController extends AbstractController
      * @param SensorRepository $sensorRepository
      * @return Response
      */
-    #[Route('/', name: 'get', methods: ['GET'])]
+    #[Route('', name: 'get', methods: ['GET'])]
     public function getAllStats(SensorRepository $sensorRepository): Response
     {
         $user = $this->getUser();

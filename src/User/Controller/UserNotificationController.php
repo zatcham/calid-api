@@ -11,11 +11,20 @@ use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Security\Http\Attribute\IsGranted;
+use OpenApi\Attributes as OA;
 
+/**
+ * API controller for user notifications.
+ * All endpoints require authentication.
+ */
 #[Route('/api/v1/user/notifications', name: 'api.user.notifications.')]
+#[IsGranted('IS_AUTHENTICATED_FULLY')]
+#[OA\Tag(name: 'User - Notifications', description: 'Endpoints for managing user notifications')]
 class UserNotificationController extends AbstractController
 {
-    #[Route('/', name: 'get', methods: ['GET'])]
+    #[Route('', name: 'get', methods: ['GET'])]
+    #[OA\Get(summary: 'Get user notifications')]
     public function getNotifications(NotificationRepository $repository): Response
     {
         $user = $this->getUser();
@@ -43,6 +52,7 @@ class UserNotificationController extends AbstractController
     }
 
     #[Route('/{id}/clear', name: 'delete', methods: ['POST'])]
+    #[OA\Post(summary: 'Clear user notification')]
     public function clearNotification(int $id, NotificationRepository $notificationRepository, EntityManagerInterface $entityManager): JsonResponse
     {
         $notification = $notificationRepository->find($id);
@@ -63,6 +73,7 @@ class UserNotificationController extends AbstractController
     }
 
     #[Route('/telegram/enroll', name: 'enroll.telegram', methods: ['POST'])]
+    #[OA\Post(summary: 'Enroll user in Telegram notifications')]
     public function notifyTelegramEnroll(EntityManagerInterface $entityManager, TelegramEnrollmentService $telegramEnrollmentService): JsonResponse
     {
         $user = $this->getUser();

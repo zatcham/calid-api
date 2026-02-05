@@ -16,10 +16,18 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
+use Symfony\Component\Security\Http\Attribute\IsGranted;
 use Symfony\Component\Serializer\SerializerInterface;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
+use OpenApi\Attributes as OA;
 
+/**
+ * API controller for managing sensor tags.
+ * All endpoints require authentication.
+ */
 #[Route('/api/v1/sensors/tags', name: 'api.sensor.tags.')]
+#[IsGranted('IS_AUTHENTICATED_FULLY')]
+#[OA\Tag(name: 'Sensors - Tags', description: 'Endpoints for managing sensor tags')]
 class SensorTagsController extends AbstractController
 {
     public function __construct(
@@ -29,7 +37,8 @@ class SensorTagsController extends AbstractController
         private UniqueIdGenerator $idGenerator
     ) {}
 
-    #[Route('/', name: 'create', methods: ['POST'])]
+    #[Route('', name: 'create', methods: ['POST'])]
+    #[OA\Response(response: 201, description: 'Tag created')]
     public function createTag(Request $request): JsonResponse
     {
         try {
@@ -64,6 +73,18 @@ class SensorTagsController extends AbstractController
     }
 
     #[Route('/add', name: 'add_to_sensor', methods: ['POST'])]
+    #[OA\Post(description: 'Add an existing tag to a sensor')]
+    #[OA\RequestBody(
+        description: 'Sensor ID and Tag ID',
+        required: true,
+        content: new OA\JsonContent(
+            example: [
+                'sensorId' => 'sensor-123',
+                'tagId' => 'tag-456'
+            ]
+        )
+    )]
+    #[OA\Response(response: 200, description: 'Tag added to sensor')]
     public function addTagToSensor(Request $request): JsonResponse
     {
         try {
@@ -108,7 +129,9 @@ class SensorTagsController extends AbstractController
         }
     }
 
-    #[Route('/', name: 'list', methods: ['GET'])]
+    #[Route('', name: 'list', methods: ['GET'])]
+    #[OA\Get(description: 'List user tags')]
+    #[OA\Response(response: 200, description: 'List of user tags')]
     public function getUsersTags(): JsonResponse
     {
         try {
@@ -136,6 +159,8 @@ class SensorTagsController extends AbstractController
     }
 
     #[Route('/{id}', name: 'delete', methods: ['DELETE'])]
+    #[OA\Delete(description: 'Delete a user tag')]
+    #[OA\Response(response: 204, description: 'Tag deleted')]
     public function deleteTag(string $id): JsonResponse
     {
         try {
@@ -162,6 +187,13 @@ class SensorTagsController extends AbstractController
     }
 
     #[Route('/{id}', name: 'update', methods: ['PUT'])]
+    #[OA\Put(description: 'Update a user tag')]
+    #[OA\RequestBody(
+        description: 'Tag name',
+        required: true,
+        content: new OA\JsonContent(example: ['name' => 'My new tag name'])
+    )]
+    #[OA\Response(response: 200, description: 'Tag updated')]
     public function updateTag(string $id, Request $request): JsonResponse
     {
         try {
@@ -203,7 +235,9 @@ class SensorTagsController extends AbstractController
         }
     }
 
-    #[Route('/{tagId}/remove/{sensorId}/', name: 'api.sensor-tag-remove', methods: ['DELETE'])]
+    #[Route('/{tagId}/remove/{sensorId}', name: 'remove-from-sensor', methods: ['DELETE'])]
+    #[OA\Delete(description: 'Remove a tag from a sensor')]
+    #[OA\Response(response: 204, description: 'Tag removed from sensor')]
     public function removeTagFromSensor(string $sensorId, string $tagId): JsonResponse
     {
         try {

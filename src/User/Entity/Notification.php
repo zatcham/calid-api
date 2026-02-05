@@ -19,20 +19,20 @@ class Notification
     #[ORM\Column]
     private ?\DateTimeImmutable $createdAt = null;
 
-    #[ORM\Column]
-    private ?bool $isRead = null;
+    #[ORM\Column(options: ['default' => false])]
+    private bool $isRead = false;
 
     #[ORM\ManyToOne(inversedBy: 'notifications')]
     private ?User $user = null;
 
-    #[ORM\Column]
-    private ?bool $isGlobal = false;
+    #[ORM\Column(options: ['default' => false])]
+    private bool $isGlobal = false;
 
     #[ORM\Column(length: 255, nullable: true)]
     private ?string $icon = null;
 
-    #[ORM\Column(length: 255)]
-    private ?string $severity = null;
+    #[ORM\Column(length: 255, options: ['default' => 'info'])]
+    private string $severity = 'info';
 
     public function getId(): ?int
     {
@@ -111,7 +111,7 @@ class Notification
         return $this;
     }
 
-    public function getSeverity(): ?string
+    public function getSeverity(): string
     {
         return $this->severity;
     }

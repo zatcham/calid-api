@@ -9,11 +9,20 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Security\Http\Attribute\IsGranted;
+use OpenApi\Attributes as OA;
 
+/**
+ * API controller for searching users.
+ * All endpoints require authentication.
+ */
 #[Route('/api/v1/users', name: 'api.v1.users.search.')]
+#[IsGranted('IS_AUTHENTICATED_FULLY')]
+#[OA\Tag(name: 'User - Search', description: 'Endpoints for searching users')]
 class UserSearchController extends AbstractController
 {
     #[Route('/search', name: 'get', methods: ['GET'])]
+    #[OA\Get(summary: 'Search users')]
     public function searchUsers(
         Request $request, EntityManagerInterface $em): JsonResponse
     {

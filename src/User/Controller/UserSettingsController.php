@@ -11,18 +11,23 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Security\Http\Attribute\IsGranted;
+use OpenApi\Attributes as OA;
 
 /**
- * API Controller to handle User Settings
+ * API Controller to handle User Settings.
+ * All endpoints require authentication.
  */
 #[Route('/api/v1/user/settings', name: 'api.v1.user.settings.')]
+#[IsGranted('IS_AUTHENTICATED_FULLY')]
+#[OA\Tag(name: 'User - Settings', description: 'Endpoints for managing user settings')]
 class UserSettingsController extends AbstractController
 {
     /**
      * Get user's settings
      * @return Response
      */
-    #[Route('/', name: 'get', methods: ['GET'])]
+    #[Route('', name: 'get', methods: ['GET'])]
     public function getUserSettings(): Response
     {
         $user = $this->getUser();
@@ -50,7 +55,8 @@ class UserSettingsController extends AbstractController
      * @param EntityManagerInterface $em
      * @return Response
      */
-    #[Route('/', name: 'update', methods: ['POST'])]
+    #[Route('', name: 'update', methods: ['POST'])]
+    #[OA\Response(response: 200, description: 'User settings updated')]
     public function setUserSettings(Request $request, EntityManagerInterface $em) : Response {
         $user = $this->getUser();
         $data = json_decode($request->getContent(), true);

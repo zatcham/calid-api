@@ -11,10 +11,18 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Security\Http\Attribute\IsGranted;
 use Symfony\Component\Serializer\SerializerInterface;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
+use OpenApi\Attributes as OA;
 
+/**
+ * API controller for user security settings.
+ * All endpoints require authentication.
+ */
 #[Route('/api/v1/user/security', name: 'api.user.security.')]
+#[IsGranted('IS_AUTHENTICATED_FULLY')]
+#[OA\Tag(name: 'User - Security', description: 'Endpoints for managing user security settings')]
 class UserSecurityController extends AbstractController
 {
 
@@ -30,6 +38,7 @@ class UserSecurityController extends AbstractController
      * @return Response
      */
     #[Route('/login-attempts', name: 'login-attempts', methods: ['GET'])]
+    #[OA\Response(response: 200, description: 'List of login attempts')]
     public function getLastLoginAttempts() : Response
     {
         $user = $this->getUser();
@@ -73,6 +82,7 @@ class UserSecurityController extends AbstractController
      * @return Response
      */
     #[Route('/revoke', name: 'revoke-token', methods: ['POST'])]
+    #[OA\Response(response: 200, description: 'Refresh token revoked')]
     public function revokeRefreshToken(Request $request, EntityManagerInterface $em) : Response
     {
         $requestData = json_decode($request->getContent(), true); // Axios is sending data in JSON
@@ -118,6 +128,7 @@ class UserSecurityController extends AbstractController
     }
 
     #[Route('/change-password', name: 'change-password', methods: ['POST'])]
+    #[OA\Response(response: 200, description: 'Password changed successfully')]
     public function changePassword(Request $request, EntityManagerInterface $em): JsonResponse {
         try {
             /** @var ChangePasswordDTO $passwordDTO */

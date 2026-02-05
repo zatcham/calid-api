@@ -6,14 +6,23 @@ use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Security\Http\Attribute\IsGranted;
+use OpenApi\Attributes as OA;
 
+/**
+ * API controller for user invoices.
+ * All endpoints require authentication.
+ */
 #[Route('/api/v1/user/invoices', name: 'api.user.invoice.')]
+#[IsGranted('IS_AUTHENTICATED_FULLY')]
+#[OA\Tag(name: 'User - Invoices', description: 'Endpoints for managing user invoices')]
 class UserInvoiceController extends AbstractController
 {
     public function __construct(private SubscriptionInvoiceService $invoiceService)
     {}
 
-    #[Route('/', name: 'list', methods: ['GET'])]
+    #[Route('', name: 'list', methods: ['GET'])]
+    #[OA\Get(summary: 'List user invoices')]
     public function list(): JsonResponse
     {
         $user = $this->getUser();
@@ -35,6 +44,7 @@ class UserInvoiceController extends AbstractController
     }
 
     #[Route('/{invoiceNumber}/pdf', name: 'invoice_pdf', methods: ['GET'])]
+    #[OA\Get(summary: 'Download invoice PDF')]
     public function downloadPdf(string $invoiceNumber): Response
     {
         $user = $this->getUser();

@@ -11,14 +11,26 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Security\Http\Attribute\IsGranted;
+use OpenApi\Attributes as OA;
 
+/**
+ * API controller for sensor sharing functionality.
+ * All endpoints require authentication; resource-level permissions
+ * are handled by denyAccessUnlessGranted() with SensorVoter.
+ */
 #[Route('/api/v1/sensors', name: 'api.sensors.sharing.')]
+#[IsGranted('IS_AUTHENTICATED_FULLY')]
+#[OA\Tag(name: 'Sensors - Sharing', description: 'Endpoints for sharing sensors')]
 class SensorSharingController extends AbstractController
 {
     /**
      * Get list of users with access to a sensor
      */
     #[Route('/{unique_id}/shared-users', name: 'shared_users', methods: ['GET'])]
+    #[OA\Get(summary: 'Get shared users')]
+    #[OA\Parameter(name: 'unique_id', in: 'path', required: true, schema: new OA\Schema(type: 'string'))]
+    #[OA\Response(response: 200, description: 'List of shared users')]
     public function getSharedUsers(
         string $unique_id,
         EntityManagerInterface $em
@@ -64,6 +76,22 @@ class SensorSharingController extends AbstractController
      * Share sensor with a user
      */
     #[Route('/{unique_id}/share', name: 'share', methods: ['POST'])]
+    #[OA\Post(summary: 'Share sensor')]
+    #[OA\Parameter(name: 'unique_id', in: 'path', required: true, schema: new OA\Schema(type: 'string'))]
+    #[OA\RequestBody(
+        required: true,
+        content: new OA\JsonContent(
+            required: ['user_email', 'access_level'],
+            properties: [
+                new OA\Property(property: 'user_email', type: 'string'),
+                new OA\Property(property: 'access_level', type: 'string', enum: ['READ', 'WRITE', 'ADMIN']),
+            ]
+        )
+    )]
+    #[OA\Response(response: 201, description: 'Sensor shared successfully')]
+    #[OA\Response(response: 400, description: 'Missing required fields or invalid access level')]
+    #[OA\Response(response: 404, description: 'Sensor not found or user not found')]
+    #[OA\Response(response: 422, description: 'An error occurred while sharing the sensor')]
     public function shareSensor(
         string $unique_id,
         Request $request,
@@ -141,6 +169,13 @@ class SensorSharingController extends AbstractController
      * Remove user's access to a sensor
      */
     #[Route('/{unique_id}/unshare/{user_id}', name: 'unshare', methods: ['DELETE'])]
+    #[OA\Delete(summary: 'Remove user access')]
+    #[OA\Parameter(name: 'unique_id', in: 'path', required: true, schema: new OA\Schema(type: 'string'))]
+    #[OA\Parameter(name: 'user_id', in: 'path', required: true, schema: new OA\Schema(type: 'integer'))]
+    #[OA\Response(response: 200, description: 'Access removed successfully')]
+    #[OA\Response(response: 404, description: 'Sensor not found or user not found')]
+    #[OA\Response(response: 403, description: 'Cannot remove owner\'s access')]
+    #[OA\Response(response: 422, description: 'An error occurred while removing access')]
     public function removeSensorAccess(
         string $unique_id,
         int $user_id,
@@ -199,6 +234,18 @@ class SensorSharingController extends AbstractController
      * Toggle public access for a sensor
      */
     #[Route('/{unique_id}/toggle-public', name: 'toggle_public', methods: ['POST'])]
+    #[OA\Post(summary: 'Toggle public access')]
+    #[OA\Parameter(name: 'unique_id', in: 'path', required: true, schema: new OA\Schema(type: 'string'))]
+    #[OA\RequestBody(
+        required: true,
+        content: new OA\JsonContent(
+            required: ['is_public'],
+            properties: [new OA\Property(property: 'is_public', type: 'boolean')]
+        )
+    )]
+    #[OA\Response(response: 200, description: 'Public access toggled successfully')]
+    #[OA\Response(response: 404, description: 'Sensor not found')]
+    #[OA\Response(response: 422, description: 'An error occurred while updating public access')]
     public function togglePublicAccess(
         string $unique_id,
         Request $request,

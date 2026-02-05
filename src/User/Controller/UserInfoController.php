@@ -9,18 +9,24 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Security\Http\Attribute\IsGranted;
+use OpenApi\Attributes as OA;
 
 /**
- * API Controller handling user related requests from frontend
+ * API Controller handling user related requests from frontend.
+ * All endpoints require authentication.
  */
 #[Route('/api/v1/users/me', name: 'api.v1.users.me.')]
+#[IsGranted('IS_AUTHENTICATED_FULLY')]
+#[OA\Tag(name: 'User - Info', description: 'Endpoints for retrieving user info')]
 class UserInfoController extends AbstractController
 {
     /**
      * Get user's info
      * @return Response
      */
-    #[Route('/', name: 'info', methods: ['GET'])]
+    #[Route('', name: 'info', methods: ['GET'])]
+    #[OA\Get(description: 'Get user info', summary: 'Get user info')]
     public function getUserInfo(): Response
     {
         $user = $this->getUser();
@@ -45,6 +51,7 @@ class UserInfoController extends AbstractController
      * @return JsonResponse
      */
     #[Route('/address', name: 'address', methods: ['GET'])]
+    #[OA\Get(description: 'Get user address', summary: 'Get user address')]
     public function getAddress(Request $request): JsonResponse {
         $user = $this->getUser();
         if (!$user) {
@@ -56,8 +63,10 @@ class UserInfoController extends AbstractController
 
         $userAddressArray = array();
         $userAddressArray['address_line'] = $user->getAddress()->getAddressLine();
+        $userAddressArray['address_line_2'] = $user->getAddress()->getAddressLine2();
         $userAddressArray['city'] = $user->getAddress()->getCity();
         $userAddressArray['country'] = $user->getAddress()->getCountry();
+        $userAddressArray['county'] = $user->getAddress()->getCounty();
         $userAddressArray['post_code'] = $user->getAddress()->getPostCode();
 
         return new JsonResponse($userAddressArray, 200);
@@ -70,6 +79,7 @@ class UserInfoController extends AbstractController
      * @return Response
      */
     #[Route('/address', name: 'address.set', methods: ['POST'])]
+    #[OA\Post(description: 'Set user address', summary: 'Set user address')]
     public function setAddress(Request $request, EntityManagerInterface $em): Response {
         $user = $this->getUser();
         if (!$user) {
@@ -89,10 +99,13 @@ class UserInfoController extends AbstractController
             return new JsonResponse(['message' => 'Missing required fields', 'data' => $data], 400);
         }
 
-        // Check if user already has an address, otherwise make them one ; TODO : Address line 2
+        // Check if user already has an address, otherwise make them one
         $address = $user->getAddress();
         if ($address) {
             $address->setAddressLine($data['address_line']);
+            if (isset($data['address_line_2'])) {
+                $address->setAddressLine2($data['address_line_2']);
+            }
             $address->setCity($data['city']);
             $address->setCountry($data['country']);
             $address->setCounty($data['county']);
@@ -107,14 +120,17 @@ class UserInfoController extends AbstractController
         } else {
             $userAddress = new UserAddress();
             $userAddress->setAddressLine($data['address_line']);
+            if (isset($data['address_line_2'])) {
+                $userAddress->setAddressLine2($data['address_line_2']);
+            }
             $userAddress->setCity($data['city']);
             $userAddress->setCountry($data['country']);
-            $address->setCounty($data['county']);
+            $userAddress->setCounty($data['county']);
             $userAddress->setPostCode($data['post_code']);
             if (isset($data['company_name'])) {
-                $address->setCompanyName($data['company_name']);
+                $userAddress->setCompanyName($data['company_name']);
                 if (isset($data['vat_number'])) {
-                    $address->setVatNumber($data['vat_number']);
+                    $userAddress->setVatNumber($data['vat_number']);
                 }
             }
             $user->setAddress($userAddress);
@@ -130,7 +146,8 @@ class UserInfoController extends AbstractController
      * @param EntityManagerInterface $em
      * @return JsonResponse
      */
-    #[Route('/', name: 'info.set', methods: ['POST'])]
+    #[Route('', name: 'info.set', methods: ['POST'])]
+    #[OA\Post(description: 'Set user info', summary: 'Set user info')]
     public function setUserInfo(Request $request, EntityManagerInterface $em) : JsonResponse {
         $user = $this->getUser();
         if (!$user) {

@@ -16,6 +16,9 @@ class UserAddress
     #[ORM\Column(length: 255)]
     private ?string $addressLine = null;
 
+    #[ORM\Column(length: 255, nullable: true)]
+    private ?string $addressLine2 = null;
+
     #[ORM\Column(length: 255)]
     private ?string $city = null;
 
@@ -47,6 +50,18 @@ class UserAddress
     public function setAddressLine(string $addressLine): static
     {
         $this->addressLine = $addressLine;
+
+        return $this;
+    }
+
+    public function getAddressLine2(): ?string
+    {
+        return $this->addressLine2;
+    }
+
+    public function setAddressLine2(?string $addressLine2): static
+    {
+        $this->addressLine2 = $addressLine2;
 
         return $this;
     }
