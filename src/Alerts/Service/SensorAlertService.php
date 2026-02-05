@@ -6,36 +6,35 @@ namespace App\Alerts\Service;
 use App\Alerts\Entity\AlertCondition;
 use App\Alerts\Entity\SensorAlert;
 use App\Alerts\Repository\AlertConditionRepository;
+use App\Notification\Service\NotificationDispatchService;
 use App\Sensor\Entity\Sensor;
 use App\Sensor\Repository\SensorRepository;
-use App\User\Entity\Notification;
+use App\Shared\Service\InfluxDBService;
 use DateTime;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Log\LoggerInterface;
 
 class SensorAlertService
 {
-    private EntityManagerInterface $entityManager;
-    private AlertConditionRepository $alertConditionRepository;
-    private SensorRepository $sensorRepository;
-
-    public function __construct(EntityManagerInterface $entityManager, AlertConditionRepository $sensorAlertConditionRepository, SensorRepository $sensorRepository)
-    {
-        $this->entityManager = $entityManager;
-        $this->alertConditionRepository = $sensorAlertConditionRepository;
-        $this->sensorRepository = $sensorRepository;
-    }
+    public function __construct(
+        private readonly EntityManagerInterface $entityManager,
+        private readonly AlertConditionRepository $alertConditionRepository,
+        private readonly SensorRepository $sensorRepository,
+        private readonly NotificationDispatchService $notificationDispatchService,
+        private readonly InfluxDBService $influxDBService,
+        private readonly LoggerInterface $logger,
+    ) {}
 
     public function checkAndTriggerAlert(string $sensorId, string $dataType, float $value): void
     {
         $sensor = $this->entityManager->getRepository(Sensor::class)->findOneBy(['unique_id' => $sensorId]);
-        // TODO : Add data types to AlertCondition entity
         if (!$sensor) {
             return;
         }
 
         $conditions = $this->alertConditionRepository->findBySensor($sensor);
 
-        foreach ($conditions as $condition) { // Data type must be capitalised / follow same pattern in uploaded data type vs condition
+        foreach ($conditions as $condition) {
             if ($this->shouldAlert($condition, $value, $dataType)) {
                 $this->triggerAlert($condition, $sensor, $value);
             }
@@ -48,8 +47,8 @@ class SensorAlertService
 
         foreach ($conditions as $condition) {
             foreach ($condition->getSensors() as $sensor) {
-                $lastValue = $this->getLastSensorValue($sensor);
-                $dataType = 'Temperature'; // TODO : Placeholder until cron done
+                $dataType = $condition->getDataType();
+                $lastValue = $this->getLastSensorValue($sensor, $dataType);
 
                 if ($this->shouldAlert($condition, $lastValue, $dataType)) {
                     $this->triggerAlert($condition, $sensor, $lastValue);
@@ -58,10 +57,47 @@ class SensorAlertService
         }
     }
 
-    private function getLastSensorValue(Sensor $sensor): ?float
+    private function getLastSensorValue(Sensor $sensor, ?string $dataType = null): ?float
     {
-        // Implement logic to get the last sensor value from the database or external service
-        return 42.0; // Placeholder
+        try {
+            $bucket = $_ENV['INFLUXDB_BUCKET'];
+            $sensorId = $sensor->getUniqueId();
+
+            // Build query for the specific data type
+            $fieldFilter = $dataType
+                ? sprintf(' and r._field == "%s"', $dataType)
+                : '';
+
+            $query = sprintf(
+                'from(bucket: "%s") |> range(start: -1h) |> filter(fn: (r) => r._measurement == "sensorData" and r.sensor_id == "%s"%s) |> last()',
+                $bucket,
+                $sensorId,
+                $fieldFilter
+            );
+
+            $response = $this->influxDBService->queryData($query);
+
+            if (empty($response)) {
+                return null;
+            }
+
+            $records = array_merge(...array_map(fn($table) => $table->records, $response));
+
+            if (empty($records)) {
+                return null;
+            }
+
+            $value = $records[0]->values['_value'] ?? null;
+
+            return $value !== null ? (float) $value : null;
+        } catch (\Exception $e) {
+            $this->logger->error('Error getting last sensor value', [
+                'sensorId' => $sensor->getUniqueId(),
+                'dataType' => $dataType,
+                'error' => $e->getMessage()
+            ]);
+            return null;
+        }
     }
 
     private function shouldAlert(AlertCondition $condition, ?float $lastValue, ?string $dataType): bool
@@ -84,6 +120,7 @@ class SensorAlertService
         return match ($conditionType) {
             'above' => $lastValue > $threshold,
             'below' => $lastValue < $threshold,
+            'equal' => abs($lastValue - $threshold) < 0.001,
             default => false,
         };
     }
@@ -100,23 +137,21 @@ class SensorAlertService
             number_format($condition->getThreshold(), 2))
         );
         $alert->setCreatedAt(new DateTime());
-        $alert->setAlertCondition($condition); // Triggered by
+        $alert->setAlertCondition($condition);
         $this->entityManager->persist($alert);
 
-        // TODO : This should be refactored into a seperate service for notifs as user might choose other options ; or do we broadcast all Notification objects to all set up channels?
-        $notification = new Notification();
-        $notification->setMessage($alert->getMessage());
-        $notification->setCreatedAt(new \DateTimeImmutable());
-        $notification->setIcon('fa fa-exclamation-circle');
-        $notification->setRead(false);
-        $notification->setGlobal(false); // TODO : These should be false by default in entity
-        $notification->setSeverity('warning');
-        $notification->setUser($sensor->getUser());
+        // Dispatch notification using the dedicated service
+        $user = $sensor->getUser();
+        if ($user) {
+            $this->notificationDispatchService->dispatchAlertNotification(
+                $user,
+                $alert,
+                'fa fa-exclamation-circle',
+                'warning',
+                false
+            );
+        }
 
-        $this->entityManager->persist($notification);
         $this->entityManager->flush();
-
-        // Implement logic to notify the user
-        // TODO : Finish
     }
 }

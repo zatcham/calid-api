@@ -8,6 +8,8 @@ use App\Alerts\Entity\AlertCondition;
 use App\Alerts\Repository\AlertConditionRepository;
 use App\Sensor\Entity\Sensor;
 use App\Sensor\Service\SensorService;
+use App\Shared\Response\ApiErrorCode;
+use App\Shared\Response\ApiResponseTrait;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -15,11 +17,22 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Annotation\Route;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
+use Symfony\Component\Security\Http\Attribute\IsGranted;
 use Symfony\Component\Serializer\SerializerInterface;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
+use OpenApi\Attributes as OA;
 
+/**
+ * API controller for managing alert conditions.
+ * All endpoints require authentication.
+ */
+#[Route('/api/v1/alert/condition', name: 'api.alert.condition.')]
+#[OA\Tag(name: 'Alert Conditions', description: 'Alert conditions for sensors')]
+#[IsGranted('IS_AUTHENTICATED_FULLY')]
 class AlertConditionController extends AbstractController
 {
+    use ApiResponseTrait;
+
     private SensorService $sensorService;
 
     public function __construct(SensorService $sensorService)
@@ -33,20 +46,21 @@ class AlertConditionController extends AbstractController
      * @param SerializerInterface $serializer
      * @return Response
      */
-    #[Route('/api/v1/alert/condition/get-all', name: 'api.alert.condition.get-all', methods: ['GET'])]
+    #[Route('', name: 'get-all', methods: ['GET'])]
+    #[OA\Response(response: 200, description: 'List of alert conditions')]
     public function index(AlertConditionRepository $repository, SerializerInterface $serializer): Response
     {
         $user = $this->getUser();
         if (!$user) {
-            return new JsonResponse(['error' => 'Unauthorized'], 401);
+            return $this->unauthorizedResponse();
         }
         $conditions = $repository->findBy(['user' => $user]);
         if (!$conditions) {
-            return new JsonResponse([], 200);
+            return $this->successResponse([]);
         }
         $data = array_map([$this, 'alertConditionToArray'], $conditions);
 
-        return new JsonResponse($data, 200);
+        return $this->successResponse($data);
     }
 
     /**
@@ -54,9 +68,11 @@ class AlertConditionController extends AbstractController
      * @param Request $request
      * @param EntityManagerInterface $entityManager
      * @param SerializerInterface $serializer
+     * @param ValidatorInterface $validator
      * @return Response
      */
-    #[Route('/api/v1/alert/condition/new', name: 'api.alert.condition.new', methods: ['POST'])]
+    #[Route('', name: 'new', methods: ['POST'])]
+    #[OA\Response(response: 201, description: 'New alert condition created')]
     public function new(Request $request, EntityManagerInterface $entityManager, SerializerInterface $serializer, ValidatorInterface $validator): Response
     {
         try {
@@ -147,9 +163,7 @@ class AlertConditionController extends AbstractController
         } catch (\Exception $e) {
             return new JsonResponse([
                 'errors' => [
-                    'server' => 'An unexpected error occurred',
-                    'debug' => $e->getMessage(),
-                    'trace' => $e->getTraceAsString()]
+                    'server' => 'An unexpected error occurred']
             ], Response::HTTP_INTERNAL_SERVER_ERROR);
         }
     }
@@ -160,11 +174,12 @@ class AlertConditionController extends AbstractController
      * @param SerializerInterface $serializer
      * @return Response
      */
-    #[Route('/api/v1/alert/condition/get/{id}', name: 'api.alert.condition.get', methods: ['GET'])]
+    #[Route('/{id}', name: 'get-one', methods: ['GET'])]
+    #[OA\Response(response: 200, description: 'Alert condition details')]
     public function show(AlertCondition $condition, SerializerInterface $serializer): Response
     {
-        $json = $serializer->serialize($condition, 'json', ['groups' => 'alert_condition:read']);
-        return new JsonResponse($json, 200, [], true);
+        $data = $this->alertConditionToArray($condition);
+        return $this->successResponse($data);
     }
 
     /**
@@ -175,7 +190,8 @@ class AlertConditionController extends AbstractController
      * @param SerializerInterface $serializer
      * @return Response
      */
-    #[Route('/api/v1/alert/condition/edit/{id}', name: 'api.alert.condition.edit', methods: ['PUT'])]
+    #[Route('/{id}', name: 'edit', methods: ['PUT'])]
+    #[OA\Response(response: 200, description: 'Alert condition updated')]
     public function edit(Request $request, AlertCondition $condition, EntityManagerInterface $entityManager, SerializerInterface $serializer): Response
     {
         $data = json_decode($request->getContent(), true);
@@ -193,9 +209,8 @@ class AlertConditionController extends AbstractController
             }
         }
         $entityManager->flush();
-        $data = $this->alertConditionToArray($condition);
-        $json = $serializer->serialize($data, 'json', ['groups' => 'alert_condition:read']);
-        return new JsonResponse($json, 200, [], true);
+        $responseData = $this->alertConditionToArray($condition);
+        return $this->successResponse($responseData);
     }
 
     /**
@@ -204,13 +219,14 @@ class AlertConditionController extends AbstractController
      * @param EntityManagerInterface $entityManager
      * @return Response
      */
-    #[Route('/api/v1/alert/condition/delete/{id}', name: 'api.alert.condition.delete', methods: ['DELETE'])]
+    #[Route('/{id}', name: 'delete', methods: ['DELETE'])]
+    #[OA\Response(response: 204, description: 'Alert condition deleted')]
     public function delete(AlertCondition $condition, EntityManagerInterface $entityManager): Response
     {
         $entityManager->remove($condition);
         $entityManager->flush();
 
-        return new JsonResponse(null, 204);
+        return $this->noContentResponse();
     }
 
     /**
