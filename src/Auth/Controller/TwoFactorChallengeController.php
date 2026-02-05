@@ -24,8 +24,15 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 use Symfony\Component\RateLimiter\RateLimiterFactory;
 use Symfony\Component\Routing\Attribute\Route;
+use OpenApi\Attributes as OA;
 
-#[Route('/api/auth/2fa', name: 'api.auth.2fa.')]
+/**
+ * Handles 2FA challenge during login flow.
+ * All endpoints in this controller are PUBLIC - they are part of the authentication flow
+ * before the user is fully authenticated.
+ */
+#[Route('/api/v1/auth/2fa', name: 'api.auth.2fa.')]
+#[OA\Tag(name: 'Auth - 2FA Challenge', description: 'Endpoints for two-factor authentication during login')]
 class TwoFactorChallengeController extends AbstractController
 {
     public function __construct(
@@ -47,10 +54,11 @@ class TwoFactorChallengeController extends AbstractController
     ) {}
 
     /**
-     * Authenticate user and check if 2FA is required.
+     * PUBLIC ENDPOINT: Authenticate user and check if 2FA is required.
      * Returns 2FA challenge token if 2FA is enabled, or JWT if not.
      */
     #[Route('/login', name: 'login', methods: ['POST'])]
+    #[OA\Post(description: 'Authenticate user and initiate 2FA challenge if required')]
     public function login(Request $request): JsonResponse
     {
         $data = json_decode($request->getContent(), true);
@@ -88,9 +96,10 @@ class TwoFactorChallengeController extends AbstractController
     }
 
     /**
-     * Send 2FA code via email.
+     * PUBLIC ENDPOINT: Send 2FA code via email during login flow.
      */
     #[Route('/email/send', name: 'email.send', methods: ['POST'])]
+    #[OA\Post(description: 'Send 2FA code to user email')]
     public function sendEmailCode(Request $request): JsonResponse
     {
         // Rate limiting
@@ -120,9 +129,10 @@ class TwoFactorChallengeController extends AbstractController
     }
 
     /**
-     * Verify 2FA code and issue JWT tokens.
+     * PUBLIC ENDPOINT: Verify 2FA code and issue JWT tokens.
      */
     #[Route('/verify', name: 'verify', methods: ['POST'])]
+    #[OA\Post(description: 'Verify 2FA code and complete authentication')]
     public function verify(Request $request): JsonResponse
     {
         // Rate limiting
@@ -179,12 +189,13 @@ class TwoFactorChallengeController extends AbstractController
         // Trust device if requested
         if ($trustDevice) {
             $deviceToken = $this->trustedDeviceService->trustDevice($user, $request);
+            $isSecure = $request->isSecure();
             $cookie = Cookie::create(TrustedDeviceService::COOKIE_NAME)
                 ->withValue($deviceToken)
                 ->withExpires($this->trustedDeviceService->getCookieExpiration())
-                ->withSecure(true)
+                ->withSecure($isSecure)
                 ->withHttpOnly(true)
-                ->withSameSite('lax');
+                ->withSameSite($isSecure ? 'lax' : 'strict');
             
             $responseData = json_decode($response->getContent(), true);
             $response = new JsonResponse($responseData);

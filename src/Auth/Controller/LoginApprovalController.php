@@ -9,20 +9,26 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Security\Http\Attribute\IsGranted;
+use OpenApi\Attributes as OA;
 
 /**
  * Handles the login approval process for suspicious login attempts.
+ * All endpoints in this controller are PUBLIC - they are accessed via email links.
  */
-#[Route('/auth/login/approval', name: 'api.auth.login.approval.')]
+#[Route('/api/v1/auth/login/approval', name: 'api.auth.login.approval.')]
+#[IsGranted('IS_AUTHENTICATED_ANONYMOUSLY')]
+#[OA\Tag(name: 'Auth - Login Approval', description: 'Endpoints for approving login attempts')]
 class LoginApprovalController extends AbstractController
 {
     /**
-     * Approves a login attempt.
+     * PUBLIC ENDPOINT: Approves a login attempt via email link.
      * @param string $id
      * @param EntityManagerInterface $entityManager
      * @return Response
      */
-    #[Route('/approve/{id}', name: 'approve')]
+    #[Route('/approve/{id}', name: 'approve', methods: ['GET'])]
+    #[OA\Response(response: 302, description: 'Login attempt approved')]
     public function approve(string $id, EntityManagerInterface $entityManager): Response
     {
         $loginAttempt = $entityManager->getRepository(LoginAttempt::class)->findOneBy(['uniqueId' => $id]);
@@ -38,7 +44,11 @@ class LoginApprovalController extends AbstractController
         return $this->redirect($_ENV['VUE_APP_URL'] . '/signin');
     }
 
+    /**
+     * PUBLIC ENDPOINT: Approves a login attempt via POST (used by frontend).
+     */
     #[Route('/approve', name: 'approve_post', methods: ['POST'])]
+    #[OA\Post(description: 'Approve a login attempt via POST request')]
     public function postApprove(Request $request, EntityManagerInterface $em) {
         $data = json_decode($request->getContent(), true, 512, JSON_THROW_ON_ERROR);
         if (json_last_error() !== JSON_ERROR_NONE) {

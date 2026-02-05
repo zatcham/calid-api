@@ -8,6 +8,7 @@ use App\User\Entity\User;
 use App\User\Repository\UserRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Contracts\Cache\CacheInterface;
 use Webauthn\AttestationStatement\AttestationStatementSupportManager;
 use Webauthn\AttestationStatement\NoneAttestationStatementSupport;
 use Webauthn\AuthenticatorAssertionResponse;
@@ -29,19 +30,23 @@ class PasskeyService
 {
     private const TIMEOUT = 60000; // 60 seconds
     private const RP_NAME = 'Calid';
+    private const CACHE_TTL = 300; // 5 minutes
 
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
         private readonly UserPasskeyRepository $passkeyRepository,
         private readonly UserRepository $userRepository,
         private readonly RequestStack $requestStack,
+        private readonly CacheInterface $cache,
         private readonly string $rpId,
     ) {}
 
     /**
      * Generate registration options for a new passkey.
+     * Returns options and a challenge token for stateless verification.
+     * @return array{options: array, challengeToken: string}
      */
-    public function generateRegistrationOptions(User $user): PublicKeyCredentialCreationOptions
+    public function generateRegistrationOptions(User $user): array
     {
         $rpEntity = new PublicKeyCredentialRpEntity(
             self::RP_NAME,
@@ -78,16 +83,32 @@ class PasskeyService
             attestation: PublicKeyCredentialCreationOptions::ATTESTATION_CONVEYANCE_PREFERENCE_NONE,
         );
 
-        // Store in session for verification
-        $this->getSession()->set('webauthn_registration_options', serialize($options));
+        // Store in cache with unique token for stateless verification
+        $challengeToken = bin2hex(random_bytes(32));
+        $cacheKey = 'webauthn_reg_' . $challengeToken;
+        $this->cache->get($cacheKey, function() use ($options, $user) {
+            return [
+                'options' => serialize($options),
+                'user_id' => $user->getId(),
+                'expires' => time() + self::CACHE_TTL,
+            ];
+        });
 
-        return $options;
+        // Serialize options to JSON-compatible array using WebAuthn serializer
+        $serializer = $this->createSerializer();
+        $optionsJson = $serializer->serialize($options, 'json');
+        $optionsArray = json_decode($optionsJson, true);
+
+        return [
+            'options' => $optionsArray,
+            'challengeToken' => $challengeToken,
+        ];
     }
 
     /**
      * Verify and save a new passkey registration.
      */
-    public function verifyRegistration(User $user, string $credentialJson, string $name = 'My Passkey'): UserPasskey
+    public function verifyRegistration(User $user, string $credentialJson, string $challengeToken, string $name = 'My Passkey'): UserPasskey
     {
         $serializer = $this->createSerializer();
         
@@ -99,14 +120,23 @@ class PasskeyService
             throw new \RuntimeException('Invalid response type');
         }
 
-        $optionsSerialized = $this->getSession()->get('webauthn_registration_options');
-        if (!$optionsSerialized) {
+        // Retrieve options from cache
+        $cacheKey = 'webauthn_reg_' . $challengeToken;
+        $cached = $this->cache->get($cacheKey, fn() => null);
+        
+        if (!$cached || !isset($cached['options'])) {
             throw new \RuntimeException('Registration session expired');
+        }
+        
+        if ($cached['user_id'] !== $user->getId()) {
+            throw new \RuntimeException('User mismatch');
         }
 
         /** @var PublicKeyCredentialCreationOptions $options */
-        $options = unserialize($optionsSerialized);
-        $this->getSession()->remove('webauthn_registration_options');
+        $options = unserialize($cached['options']);
+        
+        // Delete from cache
+        $this->cache->delete($cacheKey);
 
         // Validate the response
         $ceremonyStepManagerFactory = new CeremonyStepManagerFactory();
@@ -137,8 +167,9 @@ class PasskeyService
 
     /**
      * Generate authentication options for passkey login.
+     * @return array{options: array, challengeToken: string}
      */
-    public function generateAuthenticationOptions(?string $email = null): PublicKeyCredentialRequestOptions
+    public function generateAuthenticationOptions(?string $email = null): array
     {
         $allowCredentials = [];
 
@@ -162,16 +193,31 @@ class PasskeyService
             userVerification: \Webauthn\AuthenticatorSelectionCriteria::USER_VERIFICATION_REQUIREMENT_PREFERRED,
         );
 
-        // Store in session for verification
-        $this->getSession()->set('webauthn_authentication_options', serialize($options));
+        // Store in cache with unique token for stateless verification
+        $challengeToken = bin2hex(random_bytes(32));
+        $cacheKey = 'webauthn_auth_' . $challengeToken;
+        $this->cache->get($cacheKey, function() use ($options) {
+            return [
+                'options' => serialize($options),
+                'expires' => time() + self::CACHE_TTL,
+            ];
+        });
 
-        return $options;
+        // Serialize options to JSON-compatible array using WebAuthn serializer
+        $serializer = $this->createSerializer();
+        $optionsJson = $serializer->serialize($options, 'json');
+        $optionsArray = json_decode($optionsJson, true);
+
+        return [
+            'options' => $optionsArray,
+            'challengeToken' => $challengeToken,
+        ];
     }
 
     /**
      * Verify passkey authentication and return the user.
      */
-    public function verifyAuthentication(string $credentialJson): User
+    public function verifyAuthentication(string $credentialJson, string $challengeToken): User
     {
         $serializer = $this->createSerializer();
         
@@ -183,14 +229,19 @@ class PasskeyService
             throw new \RuntimeException('Invalid response type');
         }
 
-        $optionsSerialized = $this->getSession()->get('webauthn_authentication_options');
-        if (!$optionsSerialized) {
+        // Retrieve options from cache
+        $cacheKey = 'webauthn_auth_' . $challengeToken;
+        $cached = $this->cache->get($cacheKey, fn() => null);
+        
+        if (!$cached || !isset($cached['options'])) {
             throw new \RuntimeException('Authentication session expired');
         }
 
         /** @var PublicKeyCredentialRequestOptions $options */
-        $options = unserialize($optionsSerialized);
-        $this->getSession()->remove('webauthn_authentication_options');
+        $options = unserialize($cached['options']);
+        
+        // Delete from cache
+        $this->cache->delete($cacheKey);
 
         // Find the passkey
         $credentialId = base64_encode($credential->rawId);
@@ -258,11 +309,6 @@ class PasskeyService
     public function hasPasskeys(User $user): bool
     {
         return count($this->passkeyRepository->findByUser($user)) > 0;
-    }
-
-    private function getSession(): \Symfony\Component\HttpFoundation\Session\SessionInterface
-    {
-        return $this->requestStack->getSession();
     }
 
     private function createSerializer(): \Symfony\Component\Serializer\SerializerInterface

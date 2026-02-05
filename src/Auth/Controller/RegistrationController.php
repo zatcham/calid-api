@@ -16,14 +16,23 @@ use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Contracts\Translation\TranslatorInterface;
 use SymfonyCasts\Bundle\VerifyEmail\Exception\VerifyEmailExceptionInterface;
-
+use OpenApi\Attributes as OA;
+/**
+ * Web controller for user registration (form-based).
+ * PUBLIC ENDPOINTS: All endpoints are accessible without authentication.
+ */
+#[OA\Tag(name: 'Auth - Registration', description: 'Endpoints for user registration and email verification')]
 class RegistrationController extends AbstractController
 {
     public function __construct(private EmailVerifier $emailVerifier)
     {
     }
 
-    #[Route('/register', name: 'app_register')]
+    /**
+     * PUBLIC ENDPOINT: Renders registration form and handles form submission.
+     */
+    #[Route('/register', name: 'app_register', methods: ['GET', 'POST'])]
+    #[OA\Post(description: 'Register a new user')]
     public function register(Request $request, UserPasswordHasherInterface $userPasswordHasher, EntityManagerInterface $entityManager): Response
     {
         $user = new User();
@@ -61,6 +70,9 @@ class RegistrationController extends AbstractController
         ]);
     }
 
+    /**
+     * PUBLIC ENDPOINT: Verifies user email via signed URL from email.
+     */
     #[Route('/verify/email', name: 'app_verify_email')]
     public function verifyUserEmail(Request $request, TranslatorInterface $translator, UserRepository $userRepository): Response
     {

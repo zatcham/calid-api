@@ -6,9 +6,9 @@ use App\Auth\Entity\UserTotpSecret;
 use App\Auth\Repository\UserTotpSecretRepository;
 use App\User\Entity\User;
 use Doctrine\ORM\EntityManagerInterface;
-use Endroid\QrCode\Builder\Builder;
 use Endroid\QrCode\Encoding\Encoding;
 use Endroid\QrCode\ErrorCorrectionLevel;
+use Endroid\QrCode\QrCode;
 use Endroid\QrCode\Writer\PngWriter;
 use OTPHP\TOTP;
 
@@ -63,14 +63,16 @@ class TotpService
     {
         $uri = $this->getProvisioningUri($totpSecret);
 
-        $result = Builder::create()
-            ->writer(new PngWriter())
-            ->data($uri)
-            ->encoding(new Encoding('UTF-8'))
-            ->errorCorrectionLevel(ErrorCorrectionLevel::High)
-            ->size(300)
-            ->margin(10)
-            ->build();
+        $qrCode = new QrCode(
+            data: $uri,
+            encoding: new Encoding('UTF-8'),
+            errorCorrectionLevel: ErrorCorrectionLevel::High,
+            size: 300,
+            margin: 10,
+        );
+
+        $writer = new PngWriter();
+        $result = $writer->write($qrCode);
 
         return base64_encode($result->getString());
     }
