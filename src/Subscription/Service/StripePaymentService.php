@@ -8,24 +8,20 @@ use App\Subscription\Enum\SubscriptionTier;
 use App\User\Entity\User;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
-use Stripe\Checkout\Session;
-use Stripe\Customer;
 use Stripe\Exception\ApiErrorException;
 use Stripe\Exception\SignatureVerificationException;
-use Stripe\Stripe;
 use Stripe\Subscription as StripeSubscription;
 use Stripe\Webhook;
 
 class StripePaymentService
 {
     public function __construct(
-        private readonly string $stripeSecretKey,
+        private readonly \Stripe\StripeClient $stripeClient,
         private readonly string $stripeWebhookSecret,
         private readonly string $appUrl,
         private readonly EntityManagerInterface $entityManager,
         private readonly LoggerInterface $logger,
     ) {
-        Stripe::setApiKey($this->stripeSecretKey);
     }
 
     /**
@@ -34,7 +30,7 @@ class StripePaymentService
     public function createCustomer(User $user): string
     {
         try {
-            $customer = Customer::create([
+            $customer = $this->stripeClient->customers->create([
                 'email' => $user->getEmail(),
                 'name' => trim($user->getFirstName() . ' ' . $user->getLastName()),
                 'metadata' => [
@@ -62,7 +58,7 @@ class StripePaymentService
 
         if ($stripeCustomerId) {
             try {
-                $customer = Customer::retrieve($stripeCustomerId);
+                $customer = $this->stripeClient->customers->retrieve($stripeCustomerId);
                 if (!$customer->deleted) {
                     return $stripeCustomerId;
                 }
@@ -85,7 +81,7 @@ class StripePaymentService
         try {
             $customerId = $this->getOrCreateCustomer($user);
 
-            $stripeSubscription = StripeSubscription::create([
+            $stripeSubscription = $this->stripeClient->subscriptions->create([
                 'customer' => $customerId,
                 'items' => [
                     ['price' => $priceId],
@@ -129,7 +125,7 @@ class StripePaymentService
     public function cancelSubscription(string $subscriptionId): void
     {
         try {
-            $stripeSubscription = StripeSubscription::retrieve($subscriptionId);
+            $stripeSubscription = $this->stripeClient->subscriptions->retrieve($subscriptionId);
             $stripeSubscription->cancel();
 
             $this->logger->info('Stripe subscription cancelled', [
@@ -152,7 +148,7 @@ class StripePaymentService
         try {
             $customerId = $this->getOrCreateCustomer($user);
 
-            $session = Session::create([
+            $session = $this->stripeClient->checkout->sessions->create([
                 'customer' => $customerId,
                 'mode' => 'subscription',
                 'line_items' => [
