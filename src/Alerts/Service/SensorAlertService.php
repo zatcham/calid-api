@@ -6,6 +6,7 @@ namespace App\Alerts\Service;
 use App\Alerts\Entity\AlertCondition;
 use App\Alerts\Entity\SensorAlert;
 use App\Alerts\Repository\AlertConditionRepository;
+use App\Alerts\Service\AlertDslEvaluator;
 use App\Notification\Service\NotificationDispatchService;
 use App\Sensor\Entity\Sensor;
 use App\Sensor\Repository\SensorRepository;
@@ -23,6 +24,7 @@ class SensorAlertService
         private readonly NotificationDispatchService $notificationDispatchService,
         private readonly InfluxDBService $influxDBService,
         private readonly LoggerInterface $logger,
+        private readonly AlertDslEvaluator $dslEvaluator,
     ) {}
 
     public function checkAndTriggerAlert(string $sensorId, string $dataType, float $value): void
@@ -114,13 +116,20 @@ class SensorAlertService
             return false;
         }
 
+        // DSL mode
+        if ($condition->getDslExpression()) {
+            return $this->dslEvaluator->evaluate($condition->getDslExpression(), [
+                $dataType => $lastValue,
+            ]);
+        }
+
         $conditionType = $condition->getCondition();
         $threshold = $condition->getThreshold();
 
         return match ($conditionType) {
-            'above' => $lastValue > $threshold,
-            'below' => $lastValue < $threshold,
-            'equal' => abs($lastValue - $threshold) < 0.001,
+            'above', 'greater_than' => $lastValue > $threshold,
+            'below', 'less_than' => $lastValue < $threshold,
+            'equal', 'equal_to' => abs($lastValue - $threshold) < 0.001,
             default => false,
         };
     }

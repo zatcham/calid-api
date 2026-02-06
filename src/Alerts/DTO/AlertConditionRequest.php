@@ -8,12 +8,16 @@ use Symfony\Component\Validator\Constraints as Assert;
 class AlertConditionRequest
 {
     #[Assert\NotBlank(message: 'Condition is required')]
-    #[Assert\Choice(choices: ['greater_than', 'less_than', 'equal_to', 'between'], message: 'Invalid condition type')]
+    #[Assert\Choice(choices: ['greater_than', 'less_than', 'equal_to', 'between', 'dsl'], message: 'Invalid condition type')]
     public string $condition;
 
     #[Assert\NotBlank(message: 'Threshold is required')]
     #[Assert\Type(type: 'numeric', message: 'Threshold must be a number')]
     public float $threshold = 0.0;
+
+    #[SerializedName('dsl_expression')]
+    #[Assert\Type('string')]
+    public ?string $dslExpression = null;
 
     #[Assert\Type(type: 'boolean')]
     public bool $enabled = false;

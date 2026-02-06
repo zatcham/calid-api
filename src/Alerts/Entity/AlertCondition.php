@@ -44,6 +44,10 @@ class AlertCondition
     #[Groups(['alert_condition:read'])]
     private ?string $data_type = null;
 
+    #[ORM\Column(type: 'text', nullable: true)]
+    #[Groups(['alert_condition:read'])]
+    private ?string $dslExpression = null;
+
     public function __construct()
     {
         $this->sensors = new ArrayCollection();
@@ -132,6 +136,17 @@ class AlertCondition
     {
         $this->data_type = $data_type;
 
+        return $this;
+    }
+
+    public function getDslExpression(): ?string
+    {
+        return $this->dslExpression;
+    }
+
+    public function setDslExpression(?string $dslExpression): static
+    {
+        $this->dslExpression = $dslExpression;
         return $this;
     }
 }
