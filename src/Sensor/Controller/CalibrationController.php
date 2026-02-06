@@ -30,7 +30,7 @@ class CalibrationController extends AbstractController
     public function setCalibration(int $id, Request $request): JsonResponse
     {
         $sensor = $this->sensorRepository->find($id);
-        if (!$sensor || $sensor->getUser() !== $this->getUser()) {
+        if (!$sensor || ($sensor->getUser() !== $this->getUser() && !$this->isGranted('ROLE_ADMIN'))) {
             return $this->notFoundResponse('Sensor not found');
         }
 
@@ -40,6 +40,9 @@ class CalibrationController extends AbstractController
 
         if (!is_array($coefficients) || count($coefficients) === 0) {
             return $this->validationErrorResponse('coefficients array is required');
+        }
+        if (array_filter($coefficients, static fn($c) => !is_numeric($c))) {
+            return $this->validationErrorResponse('coefficients must be numeric');
         }
 
         $calibration = $this->calibrationService->createCalibration($sensor, $coefficients, $dataType);
@@ -56,7 +59,7 @@ class CalibrationController extends AbstractController
     public function history(int $id): JsonResponse
     {
         $sensor = $this->sensorRepository->find($id);
-        if (!$sensor || $sensor->getUser() !== $this->getUser()) {
+        if (!$sensor || ($sensor->getUser() !== $this->getUser() && !$this->isGranted('ROLE_ADMIN'))) {
             return $this->notFoundResponse('Sensor not found');
         }
 

@@ -27,7 +27,8 @@ class CalibrationAuditController extends AbstractController
     #[Route('/{id}/calibration/audit', name: 'calibration_audit', methods: ['GET'])]
     public function audit(Sensor $sensor): JsonResponse
     {
-        if ($sensor->getUser() !== $this->getUser()) {
+        $user = $this->getUser();
+        if ($sensor->getUser() !== $user && !$this->isGranted('ROLE_ADMIN')) {
             return $this->notFoundResponse('Sensor not found');
         }
 
