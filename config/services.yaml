@@ -120,6 +120,15 @@ services:
             $publicFirmwareBaseUrl: '%env(default::FIRMWARE_BASE_URL)%'
     App\Shared\Service\DataAggregationService: ~
     App\Device\Command\FirmwareRollbackCommand: ~
+    
+    # MQTT Client (optional - only works if MQTT_HOST is set)
+    app.mqtt.client:
+        class: PhpMqtt\Client\MqttClient
+        arguments:
+            $host: '%env(default:mqtt:MQTT_HOST)%'
+            $port: '%env(int:default:1883:MQTT_PORT)%'
+            $clientId: null
+    
     App\Subscription\Service\SubscriptionInvoiceService:
         arguments:
             $pdfDirectory: '%kernel.project_dir%/public/invoices'
