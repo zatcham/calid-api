@@ -1,10 +1,13 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Device\Service;
 
 use App\Device\Entity\Device;
 use App\Device\Repository\DeviceRepository;
 use App\Shared\Service\InfluxDBService;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 class FirmwareRollbackDetector
 {
@@ -13,6 +16,7 @@ class FirmwareRollbackDetector
         private readonly InfluxDBService $influxDBService,
         private readonly FirmwareService $firmwareService,
         private readonly DeviceCommandService $commandService,
+        #[Autowire('%env(INFLUXDB_BUCKET)%')] private readonly string $influxDbBucket,
         private readonly ?\PhpMqtt\Client\MqttClient $mqttClient = null,
     ) {}
 
@@ -55,7 +59,7 @@ class FirmwareRollbackDetector
 
     private function hasRecentFailure(Device $device): bool
     {
-        $bucket = $_ENV['INFLUXDB_BUCKET'];
+        $bucket = $this->influxDbBucket;
         $query = sprintf(
             'from(bucket: "%s") |> range(start: -1h) |> filter(fn: (r) => r._measurement == "firmware_ota" and r.device_id == "%s" and r.status == "failed") |> last()',
             $bucket,

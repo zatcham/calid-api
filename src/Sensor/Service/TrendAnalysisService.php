@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Sensor\Service;
 
 use App\Sensor\Entity\Sensor;
@@ -7,6 +9,7 @@ use App\Shared\Exception\NoDataException;
 use App\Shared\Service\InfluxDBService;
 use App\Shared\Service\UnitConversionService;
 use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Security\Core\User\UserInterface;
 
 class TrendAnalysisService
@@ -14,7 +17,8 @@ class TrendAnalysisService
     public function __construct(
         private readonly InfluxDBService $influxDBService,
         private readonly UnitConversionService $unitConversionService,
-        private readonly EntityManagerInterface $entityManager // <-- New dependency
+        private readonly EntityManagerInterface $entityManager,
+        #[Autowire('%env(INFLUXDB_BUCKET)%')] private readonly string $influxDbBucket,
     ) {
     }
 
@@ -46,8 +50,8 @@ class TrendAnalysisService
         // Format the PHP array of IDs into a Flux-compatible array string.
         $sensorIdsFluxArray = json_encode($sensorIds);
 
-        $currentMonthQuery = sprintf($fluxQuery, $_ENV['INFLUXDB_BUCKET'], '-30d', $safeDataType, $sensorIdsFluxArray);
-        $previousMonthQuery = sprintf($fluxQuery, $_ENV['INFLUXDB_BUCKET'], '-60d, stop: -30d', $safeDataType, $sensorIdsFluxArray);
+        $currentMonthQuery = sprintf($fluxQuery, $this->influxDbBucket, '-30d', $safeDataType, $sensorIdsFluxArray);
+        $previousMonthQuery = sprintf($fluxQuery, $this->influxDbBucket, '-60d, stop: -30d', $safeDataType, $sensorIdsFluxArray);
 
         $currentMonthData = $this->influxDBService->queryData($currentMonthQuery);
         $previousMonthData = $this->influxDBService->queryData($previousMonthQuery);

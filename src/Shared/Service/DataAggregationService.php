@@ -1,14 +1,19 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Shared\Service;
 
 use App\Shared\Repository\RetentionPolicyRepository;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 class DataAggregationService
 {
     public function __construct(
         private readonly InfluxDBService $influxDBService,
         private readonly RetentionPolicyRepository $retentionPolicyRepository,
+        #[Autowire('%env(INFLUXDB_BUCKET)%')] private readonly string $influxDbBucket,
+        #[Autowire('%env(INFLUXDB_ORG)%')] private readonly string $influxDbOrg,
     ) {}
 
     /**
@@ -28,12 +33,12 @@ class DataAggregationService
             }
             $flux = sprintf(
                 'from(bucket: "%s") |> range(start: -%sd) |> filter(fn: (r) => r.data_type == "%s") |> aggregateWindow(every: %s, fn: mean, createEmpty: false) |> to(bucket: "%s_agg", org: "%s")',
-                $_ENV['INFLUXDB_BUCKET'],
+                $this->influxDbBucket,
                 $policy->getRetentionDays(),
                 $policy->getDataType(),
                 $policy->getAggregationInterval(),
-                $_ENV['INFLUXDB_BUCKET'],
-                $_ENV['INFLUXDB_ORG'],
+                $this->influxDbBucket,
+                $this->influxDbOrg,
             );
             $this->influxDBService->queryData($flux);
             ++$count;

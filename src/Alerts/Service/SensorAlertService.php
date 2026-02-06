@@ -26,6 +26,7 @@ class SensorAlertService
         private readonly InfluxDBService $influxDBService,
         private readonly LoggerInterface $logger,
         private readonly AlertDslEvaluator $dslEvaluator,
+        #[\Symfony\Component\DependencyInjection\Attribute\Autowire('%env(INFLUXDB_BUCKET)%')] private readonly string $influxDbBucket,
     ) {}
 
     public function checkAndTriggerAlert(string $sensorId, string $dataType, float $value): void
@@ -63,7 +64,7 @@ class SensorAlertService
     private function getLastSensorValue(Sensor $sensor, ?string $dataType = null): ?float
     {
         try {
-            $bucket = $_ENV['INFLUXDB_BUCKET'];
+            $bucket = $this->influxDbBucket;
             $sensorId = $sensor->getUniqueId();
 
             // Build query for the specific data type
@@ -117,22 +118,22 @@ class SensorAlertService
             return false;
         }
 
-        // DSL mode
-        if ($condition->getDslExpression()) {
-            return $this->dslEvaluator->evaluate($condition->getDslExpression(), [
-                $dataType => $lastValue,
-            ]);
+        $expression = $condition->getDslExpression() ?: $this->buildExpressionFromThreshold($condition, $dataType);
+        if (!$expression) {
+            return false;
         }
 
-        $conditionType = $condition->getCondition();
-        $threshold = $condition->getThreshold();
-
-        return match ($conditionType) {
-            'above', 'greater_than' => $lastValue > $threshold,
-            'below', 'less_than' => $lastValue < $threshold,
-            'equal', 'equal_to' => abs($lastValue - $threshold) < 0.001,
-            default => false,
-        };
+        try {
+            return $this->dslEvaluator->evaluate($expression, [
+                $dataType => $lastValue,
+            ]);
+        } catch (\Throwable $e) {
+            $this->logger->error('Failed to evaluate alert condition DSL', [
+                'condition_id' => $condition->getId(),
+                'error' => $e->getMessage(),
+            ]);
+            return false;
+        }
     }
 
     private function triggerAlert(AlertCondition $condition, Sensor $sensor, float $lastValue): void
@@ -163,5 +164,19 @@ class SensorAlertService
         }
 
         $this->entityManager->flush();
+    }
+
+    private function buildExpressionFromThreshold(AlertCondition $condition, ?string $dataType): ?string
+    {
+        if (!$dataType || $condition->getThreshold() === null) {
+            return null;
+        }
+
+        return match ($condition->getCondition()) {
+            'above', 'greater_than' => sprintf('%s > %s', $dataType, $condition->getThreshold()),
+            'below', 'less_than' => sprintf('%s < %s', $dataType, $condition->getThreshold()),
+            'equal', 'equal_to' => sprintf('%s == %s', $dataType, $condition->getThreshold()),
+            default => null,
+        };
     }
 }

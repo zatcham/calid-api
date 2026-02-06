@@ -94,7 +94,7 @@ class InfluxDBService
         try {
             $query = sprintf(
                 'from(bucket: "%s") |> range(start: -7d, stop: now()) |> filter(fn: (r) => r._measurement == "sensorData" and r.sensor_id == "%s") |> last()',
-                $_ENV['INFLUXDB_BUCKET'],
+                $this->bucket,
                 $unique_id
             );
 

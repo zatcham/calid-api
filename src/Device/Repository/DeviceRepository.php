@@ -1,8 +1,12 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Device\Repository;
 
 use App\Device\Entity\Device;
+use App\Shared\Pagination\PaginatedRepositoryTrait;
+use App\Shared\Pagination\PaginationResult;
 use App\User\Entity\User;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
@@ -12,6 +16,8 @@ use Doctrine\Persistence\ManagerRegistry;
  */
 class DeviceRepository extends ServiceEntityRepository
 {
+    use PaginatedRepositoryTrait;
+
     public function __construct(ManagerRegistry $registry)
     {
         parent::__construct($registry, Device::class);
@@ -21,6 +27,54 @@ class DeviceRepository extends ServiceEntityRepository
     {
         return $this->createQueryBuilder('d')
             ->andWhere('d.user = :user')
+            ->setParameter('user', $user)
+            ->orderBy('d.createdAt', 'DESC')
+            ->getQuery()
+            ->getResult();
+    }
+
+    /**
+     * Find devices by user with pagination.
+     *
+     * @return PaginationResult<Device>
+     */
+    public function findByUserPaginated(User $user, int $page = 1, int $limit = 20): PaginationResult
+    {
+        $qb = $this->createQueryBuilder('d')
+            ->andWhere('d.user = :user')
+            ->setParameter('user', $user)
+            ->orderBy('d.createdAt', 'DESC');
+
+        return $this->paginate($qb, $page, $limit);
+    }
+
+    /**
+     * Find a device with all pins eagerly loaded.
+     */
+    public function findWithPins(int $id): ?Device
+    {
+        return $this->createQueryBuilder('d')
+            ->leftJoin('d.pins', 'p')
+            ->addSelect('p')
+            ->leftJoin('p.sensor', 's')
+            ->addSelect('s')
+            ->where('d.id = :id')
+            ->setParameter('id', $id)
+            ->getQuery()
+            ->getOneOrNullResult();
+    }
+
+    /**
+     * Find devices by user with pins eagerly loaded.
+     */
+    public function findByUserWithPins(User $user): array
+    {
+        return $this->createQueryBuilder('d')
+            ->leftJoin('d.pins', 'p')
+            ->addSelect('p')
+            ->leftJoin('p.sensor', 's')
+            ->addSelect('s')
+            ->where('d.user = :user')
             ->setParameter('user', $user)
             ->orderBy('d.createdAt', 'DESC')
             ->getQuery()
