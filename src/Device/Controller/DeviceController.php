@@ -12,6 +12,8 @@ use App\Device\Enum\SensorType;
 use App\Device\Repository\DeviceRepository;
 use App\Device\Service\DeviceCommandService;
 use App\Device\Service\DeviceProvisioningService;
+use App\Shared\Audit\AuditLog;
+use App\Shared\Audit\AuditService;
 use App\Shared\Response\ApiErrorCode;
 use App\Shared\Response\ApiResponseTrait;
 use App\User\Entity\User;
@@ -40,6 +42,7 @@ class DeviceController extends AbstractController
         private readonly DeviceCommandService $commandService,
         private readonly EntityManagerInterface $entityManager,
         private readonly SerializerInterface $serializer,
+        private readonly AuditService $auditService,
     ) {}
 
     #[Route('', name: 'list', methods: ['GET'])]
@@ -159,6 +162,14 @@ class DeviceController extends AbstractController
 
         $newKey = $device->regenerateApiKey();
         $this->entityManager->flush();
+
+        $this->auditService->log(
+            $user,
+            AuditLog::EVENT_ROTATED,
+            $device,
+            ['api_key' => ['old' => '***', 'new' => '***']],
+            ['action' => 'api_key_regeneration']
+        );
 
         return $this->successResponse([
             'api_key' => $newKey,

@@ -4,8 +4,10 @@ namespace App\User\Entity;
 
 use App\User\Repository\UserAddressRepository;
 use Doctrine\ORM\Mapping as ORM;
+use App\Shared\Audit\Auditable;
 
 #[ORM\Entity(repositoryClass: UserAddressRepository::class)]
+#[Auditable(label: 'UserAddress')]
 class UserAddress
 {
     #[ORM\Id]

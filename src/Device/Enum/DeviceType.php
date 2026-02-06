@@ -14,6 +14,14 @@ enum DeviceType: string
     case ARDUINO = 'arduino';
     case CUSTOM = 'custom';
 
+    /**
+     * @return string[]
+     */
+    public static function values(): array
+    {
+        return array_column(self::cases(), 'value');
+    }
+
     public function getDisplayName(): string
     {
         return match($this) {
