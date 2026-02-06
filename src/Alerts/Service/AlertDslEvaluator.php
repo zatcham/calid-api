@@ -36,17 +36,11 @@ class AlertDslEvaluator
         $output = [];
         $stack = [];
         $precedence = ['OR' => 1, 'AND' => 2, '>' => 3, '>=' => 3, '<' => 3, '<=' => 3, '==' => 3, '!=' => 3];
+        $operators = ['AND', 'OR', '>', '>=', '<', '<=', '==', '!='];
 
         foreach ($tokens as $token) {
             $upper = strtoupper($token);
-            if (is_numeric($token) || preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $token)) {
-                $output[] = $token;
-            } elseif (in_array($upper, ['AND', 'OR', '>', '>=', '<', '<=', '==', '!='], true)) {
-                while (!empty($stack) && end($stack) !== '(' && $precedence[strtoupper(end($stack))] >= $precedence[$upper]) {
-                    $output[] = array_pop($stack);
-                }
-                $stack[] = $upper;
-            } elseif ($token === '(') {
+            if ($token === '(') {
                 $stack[] = $token;
             } elseif ($token === ')') {
                 while (!empty($stack) && end($stack) !== '(') {
@@ -56,6 +50,17 @@ class AlertDslEvaluator
                     throw new InvalidDslExpressionException('Mismatched parentheses');
                 }
                 array_pop($stack); // remove '('
+            } elseif (in_array($upper, $operators, true)) {
+                // Operators (check this BEFORE identifier pattern since AND/OR match identifier regex)
+                while (!empty($stack) && end($stack) !== '(' && $precedence[strtoupper(end($stack))] >= $precedence[$upper]) {
+                    $output[] = array_pop($stack);
+                }
+                $stack[] = $upper;
+            } elseif (is_numeric($token)) {
+                $output[] = $token;
+            } elseif (preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $token)) {
+                // Identifiers (variables)
+                $output[] = $token;
             }
         }
 
@@ -73,16 +78,12 @@ class AlertDslEvaluator
     private function evaluateRpn(array $tokens, array $context): bool
     {
         $stack = [];
+        $operators = ['>', '>=', '<', '<=', '==', '!=', 'AND', 'OR'];
+
         foreach ($tokens as $token) {
             $upper = strtoupper($token);
-            if (is_numeric($token)) {
-                $stack[] = (float) $token;
-            } elseif (preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $token)) {
-                if (!array_key_exists($token, $context)) {
-                    throw new InvalidDslExpressionException(sprintf('Unknown identifier %s', $token));
-                }
-                $stack[] = $context[$token];
-            } elseif (in_array($upper, ['>', '>=', '<', '<=', '==', '!=', 'AND', 'OR'], true)) {
+            // Check operators first (AND/OR match identifier regex too)
+            if (in_array($upper, $operators, true)) {
                 if (count($stack) < 2) {
                     throw new InvalidDslExpressionException('Insufficient operands');
                 }
@@ -99,6 +100,13 @@ class AlertDslEvaluator
                     'OR' => (bool)$a || (bool)$b,
                 };
                 $stack[] = $result ? 1 : 0;
+            } elseif (is_numeric($token)) {
+                $stack[] = (float) $token;
+            } elseif (preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $token)) {
+                if (!array_key_exists($token, $context)) {
+                    throw new InvalidDslExpressionException(sprintf('Unknown identifier %s', $token));
+                }
+                $stack[] = $context[$token];
             }
         }
 
