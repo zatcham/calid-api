@@ -36,6 +36,8 @@ security:
             stateless: true
             jwt: ~
             refresh_jwt: ~
+            custom_authenticators:
+                - App\Shared\Security\ApiKeyAuthenticator
         main:
             lazy: true
             form_login:

@@ -1,0 +1,18 @@
+#!/usr/bin/env php
+<?php
+
+if (!file_exists(dirname(__DIR__).'/vendor/autoload.php')) {
+    fwrite(STDERR, "Run composer install first.\n");
+    exit(1);
+}
+
+// Pass through to vendor/bin/phpunit
+$cmd = dirname(__DIR__).'/vendor/bin/phpunit';
+if (!file_exists($cmd)) {
+    fwrite(STDERR, "PHPUnit is not installed. Run composer require --dev phpunit/phpunit\n");
+    exit(1);
+}
+
+$args = array_slice($argv, 1);
+passthru($cmd . ' ' . implode(' ', array_map('escapeshellarg', $args)), $return);
+exit($return);

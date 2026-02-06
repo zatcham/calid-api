@@ -19,3 +19,15 @@ api_token_refresh:
     path: /api/auth/refresh
     methods: [POST]
     controller: gesdinet.jwtrefreshtoken.controller::refresh
+
+api_audit_history:
+    path: /api/admin/audit/{class}/{id}
+    controller: App\Shared\Controller\AuditController::history
+    methods: [GET]
+
+feature_flags:
+    resource: ../src/Shared/Controller/
+    type: attribute
+api_keys:
+    resource: ../src/Shared/Controller/
+    type: attribute

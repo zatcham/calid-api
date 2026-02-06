@@ -4,6 +4,12 @@
 # Put parameters here that don't need to change on each machine where the app is deployed
 # https://symfony.com/doc/current/best_practices.html#use-parameters-for-application-configuration
 parameters:
+    # Login monitoring configuration
+    login_monitoring.enabled: true
+    login_monitoring.allow_private_networks: true
+    login_monitoring.user_agent_threshold: 30
+    login_monitoring.proxy_ips: []
+    feature_flags.default: []
 
 services:
     # default configuration for services in *this* file
@@ -23,6 +29,9 @@ services:
     App\Shared\DataFixtures\:
         resource: '../src/Shared/DataFixtures/'
         tags: ['doctrine.fixture.orm']
+    App\Shared\Audit\:
+        resource: '../src/Shared/Audit/'
+        tags: ['doctrine.repository_service']
 
     App\Shared\Service\InfluxDBService:
         arguments:
@@ -30,6 +39,8 @@ services:
             $token: '%env(INFLUXDB_TOKEN)%'
             $bucket: '%env(INFLUXDB_BUCKET)%'
             $org: '%env(INFLUXDB_ORG)%'
+    cache.rate_limiter:
+        parent: cache.app
     App\Sensor\Security\SensorProvider:
         arguments:
             $em: '@doctrine.orm.entity_manager'
@@ -55,9 +66,27 @@ services:
             $entityManager: '@doctrine.orm.entity_manager'
             $passwordHasher: '@security.user_password_hasher'
             $validator: '@validator'
-    App\Shared\EventListener\RateLimitMiddleware:
+    App\Shared\Response\ApiResponseWrapperListener:
         tags:
-            - { name: 'kernel.event_listener', event: 'kernel.request', method: 'onKernelRequest', priority: 10 }
+            - { name: 'kernel.event_subscriber' }
+    App\Shared\Request\RequestIdListener:
+        tags:
+            - { name: 'kernel.event_subscriber' }
+    App\Shared\Request\ValidateRequestSubscriber:
+        tags:
+            - { name: 'kernel.event_subscriber' }
+    App\Shared\RateLimit\RateLimitSubscriber:
+        tags:
+            - { name: 'kernel.event_subscriber' }
+    App\Shared\Webhook\WebhookSignatureVerifier: ~
+    App\Shared\Secret\SecretRotationService: ~
+    App\Shared\Repository\FeatureFlagRepository:
+        tags: ['doctrine.repository_service']
+    App\Shared\Repository\ApiKeyRepository:
+        tags: ['doctrine.repository_service']
+    App\Shared\Security\ApiKeyAuthenticator:
+        arguments:
+            $userProvider: '@security.user_provider.concrete.app_user_provider'
     App\Notification\Service\TelegramEnrollmentService:
         arguments:
             $telegramBotUsername: '%env(resolve:TELEGRAM_BOT_USERNAME)%'
@@ -77,6 +106,28 @@ services:
             $logger: '@logger'
             $sensorAlertService: '@App\Alerts\Service\SensorAlertService'
             $validator: '@validator'
+            $deviceRepository: '@App\Device\Repository\DeviceRepository'
+            $firmwareMetricsService: '@App\Device\Service\FirmwareMetricsService'
+    App\Device\Service\FirmwareService:
+        arguments:
+            $firmwareUploadDir: '%kernel.project_dir%/var/firmware'
+            $urlResolver: '@App\Device\Service\FirmwareUrlResolver'
+    App\Shared\Service\DataAggregationService: ~
+    App\Device\Command\FirmwareRolloutCommand: ~
+    App\Device\Command\FirmwareRollbackCommand: ~
+    app.mqtt.client:
+        class: PhpMqtt\Client\MqttClient
+        factory: ['PhpMqtt\Client\MqttClient', 'fromConnectionSettings']
+        arguments:
+            - '%env(MQTT_HOST)%'
+            - '%env(int:MQTT_PORT)%'
+            - '%env(MQTT_CLIENT_ID)%'
+            - '@PhpMqtt\Client\ConnectionSettings'
+    PhpMqtt\Client\ConnectionSettings:
+        class: PhpMqtt\Client\ConnectionSettings
+        factory: ['PhpMqtt\Client\ConnectionSettings', 'fromArray']
+        arguments:
+            - { username: '%env(MQTT_USERNAME)%', password: '%env(MQTT_PASSWORD)%', useTls: '%env(bool:MQTT_TLS_STATUS)%' }
     App\Subscription\Service\SubscriptionInvoiceService:
         arguments:
             $pdfDirectory: '%kernel.project_dir%/public/invoices'
@@ -98,3 +149,77 @@ services:
     App\Shared\EventListener\ExceptionListener:
         arguments:
             $appEnv: '%env(APP_ENV)%'
+
+    # ===== Reusable Components Configuration =====
+    
+    # Query Builder Service
+    App\Shared\Service\QueryBuilderService:
+        arguments:
+            $cache: '@cache.app'
+
+    # Time Series Abstraction
+    App\Shared\TimeSeries\InfluxDBAdapter:
+        arguments:
+            $url: '%env(INFLUXDB_URL)%'
+            $token: '%env(INFLUXDB_TOKEN)%'
+            $bucket: '%env(INFLUXDB_BUCKET)%'
+            $org: '%env(INFLUXDB_ORG)%'
+    
+    App\Shared\TimeSeries\TimeSeriesInterface:
+        alias: App\Shared\TimeSeries\InfluxDBAdapter
+
+    # Notification Dispatcher - tag channels for auto-collection
+    _instanceof:
+        App\Shared\Notification\Channel\NotificationChannelInterface:
+            tags: ['app.notification_channel']
+    
+    App\Shared\Notification\NotificationDispatcher:
+        arguments:
+            $channels: !tagged_iterator app.notification_channel
+
+    App\Shared\Notification\Channel\EmailChannel:
+        arguments:
+            $fromAddress: '%env(MAILER_FROM)%'
+
+    App\Shared\Notification\Channel\SmsChannel:
+        arguments:
+            $twilioSid: '%env(default::TWILIO_SID)%'
+            $twilioToken: '%env(default::TWILIO_TOKEN)%'
+            $fromNumber: '%env(default::TWILIO_FROM_NUMBER)%'
+            $enabled: '%env(bool:default:false:TWILIO_ENABLED)%'
+
+    App\Shared\Notification\Channel\TelegramChannel:
+        arguments:
+            $botToken: '%env(default::TELEGRAM_BOT_TOKEN)%'
+            $enabled: '%env(bool:default:false:TELEGRAM_ENABLED)%'
+
+    App\Shared\Notification\Channel\WebhookChannel:
+        arguments:
+            $signingSecret: '%env(default::WEBHOOK_SIGNING_SECRET)%'
+
+    App\Shared\Notification\Channel\PushChannel:
+        arguments:
+            $vapidPublicKey: '%env(default::VAPID_PUBLIC_KEY)%'
+            $vapidPrivateKey: '%env(default::VAPID_PRIVATE_KEY)%'
+            $enabled: '%env(bool:default:false:PUSH_ENABLED)%'
+
+    # Event Bus
+    App\Shared\EventBus\EventBusInterface:
+        alias: App\Shared\EventBus\EventBus
+
+    App\Shared\EventBus\EventStoreInterface:
+        alias: App\Shared\EventBus\DoctrineEventStore
+
+    # Realtime Hub
+    App\Shared\Realtime\RealtimeHubInterface:
+        alias: App\Shared\Realtime\InMemoryRealtimeHub
+    
+    # Use Redis hub in production (uncomment when Redis is available)
+    # App\Shared\Realtime\RedisRealtimeHub:
+    #     arguments:
+    #         $redis: '@snc_redis.default'
+
+    # Device/Firmware Services
+    App\Device\Service\FirmwareUrlResolver:
+        arguments:
+            $publicFirmwareBaseUrl: '%env(default::FIRMWARE_BASE_URL)%'
