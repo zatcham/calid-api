@@ -1,6 +1,6 @@
 <?php
 
-namespace App\User\Dto;
+namespace App\User\DTO;
 
 use Symfony\Component\Validator\Constraints as Assert;
 
