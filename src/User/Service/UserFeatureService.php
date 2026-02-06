@@ -4,6 +4,7 @@ namespace App\User\Service;
 
 use App\Subscription\Enum\SubscriptionTier;
 use App\User\Entity\User;
+use App\User\Service\FeatureFlagService;
 
 /**
  * Service for user feature operations.
@@ -11,6 +12,10 @@ use App\User\Entity\User;
  */
 class UserFeatureService
 {
+    public function __construct(private readonly FeatureFlagService $featureFlagService)
+    {
+    }
+
     public function updateUserFeatures(User $user, SubscriptionTier $tier) : void
     {
         $features = $tier->getFeatures();
