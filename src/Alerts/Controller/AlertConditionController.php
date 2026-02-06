@@ -137,6 +137,9 @@ class AlertConditionController extends AbstractController
             $condition->setCondition($alertRequest->condition);
             $condition->setThreshold($alertRequest->getThreshold());
             $condition->setDslExpression($alertRequest->dslExpression);
+            if ($alertRequest->dataType) {
+                $condition->setDataType($alertRequest->dataType);
+            }
             $condition->setEnabled($alertRequest->enabled);
             $condition->setDataType($alertRequest->dataType);
             $condition->setUser($this->getUser());
@@ -200,6 +203,9 @@ class AlertConditionController extends AbstractController
         $condition->setCondition($data['condition']);
         $condition->setThreshold((float) $data['threshold']);
         $condition->setDslExpression($data['dsl_expression'] ?? null);
+        if (!empty($data['data_type'])) {
+            $condition->setDataType($data['data_type']);
+        }
         $condition->setEnabled($data['enabled'] ?? false);
         $condition->setDataType($data['data_type'] ?? null);
 

@@ -23,7 +23,7 @@ class AlertConditionRequest
     public bool $enabled = false;
 
     #[SerializedName('data_type')]
-    #[Assert\Choice(choices: ['temperature', 'humidity', 'pressure'], message: 'Invalid data type')]
+    #[Assert\Type('string')]
     public ?string $dataType = null;
 
     #[Assert\NotBlank(message: 'At least one sensor is required')]
