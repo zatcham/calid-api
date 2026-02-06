@@ -9,6 +9,8 @@ use App\Sensor\Repository\SensorRepository;
 use App\Shared\Service\DataNormalisationService;
 use App\Shared\Service\InfluxDBService;
 use App\Shared\Service\UnitConversionService;
+use App\Device\Repository\DeviceRepository;
+use App\Device\Service\FirmwareMetricsService;
 use PhpMqtt\Client\ConnectionSettings;
 use PhpMqtt\Client\Exceptions\ConfigurationInvalidException;
 use PhpMqtt\Client\Exceptions\ConnectingToBrokerFailedException;
@@ -34,6 +36,7 @@ class MqttSensorService
     private const TOPIC_STATUS = 'sensors/+/status';
     private const TOPIC_ACK_BASE = 'sensors/%s/ack';
     private const TOPIC_COMMAND_BASE = 'sensors/%s/commands';
+    private const TOPIC_FIRMWARE_STATUS = 'devices/+/ota/status';
     private const TOPIC_DLQ = 'gateway/dlq'; // Dead Letter Queue for invalid messages
 
     /**
@@ -56,7 +59,9 @@ class MqttSensorService
         private readonly DataTypeRegistryService $dataTypeRegistry,
         private readonly UnitConversionService $unitConversionService,
         private readonly SensorRepository $sensorRepository,
-        private readonly DataNormalisationService $dataNormalisationService
+        private readonly DataNormalisationService $dataNormalisationService,
+        private readonly DeviceRepository $deviceRepository,
+        private readonly FirmwareMetricsService $firmwareMetricsService,
     ) {
         $this->client = new MqttClient($this->host, $this->port, $this->clientId);
     }
@@ -112,6 +117,10 @@ class MqttSensorService
             // Subscribe to status updates from all sensors
             $this->client->subscribe(self::TOPIC_STATUS, function (string $topic, string $message) {
                 $this->handleStatusMessage($topic, $message);
+            }, self::QOS_LEVEL_AT_LEAST_ONCE);
+            // Subscribe to firmware OTA status updates
+            $this->client->subscribe(self::TOPIC_FIRMWARE_STATUS, function (string $topic, string $message) {
+                $this->handleFirmwareStatusMessage($topic, $message);
             }, self::QOS_LEVEL_AT_LEAST_ONCE);
 
             $this->logger->info('Subscribed to telemetry and status topics.');
@@ -303,6 +312,28 @@ class MqttSensorService
         }
     }
 
+    private function handleFirmwareStatusMessage(string $topic, string $message): void
+    {
+        $parts = explode('/', $topic);
+        $deviceId = $parts[1] ?? null;
+        if (!$deviceId) {
+            return;
+        }
+        try {
+            $payload = $this->serializer->deserialize($message, MqttFirmwareStatusPayload::class, 'json');
+            $device = $this->deviceRepository->findByMqttClientId($deviceId);
+            if (!$device) {
+                return;
+            }
+            $device->setOtaStatus($payload->status);
+            $device->setOtaProgress($payload->progress);
+            $this->deviceRepository->save($device, true);
+            $this->firmwareMetricsService->recordProgress($device, $payload->status, $payload->progress ?? 0);
+        } catch (\Throwable $e) {
+            $this->logger->error('Failed processing firmware status', ['topic' => $topic, 'error' => $e->getMessage()]);
+        }
+    }
+
     /**
      * Gracefully disconnects from the MQTT broker.
      */
@@ -316,4 +347,3 @@ class MqttSensorService
         }
     }
 }
-
