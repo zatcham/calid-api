@@ -2,7 +2,10 @@
 
 namespace App\Sensor\Service;
 
-use App\Shared\Service\UnitConversionService;
+use App\Shared\Enum\UnitSystem;
+use App\Shared\Service\UnitSystemConversionService;
+use App\Sensor\Repository\SensorRepository;
+use App\Sensor\Service\CalibrationService;
 use Symfony\Component\Security\Core\User\UserInterface;
 
 /**
@@ -10,7 +13,11 @@ use Symfony\Component\Security\Core\User\UserInterface;
  */
 class SensorDataProcessor
 {
-    public function __construct(private readonly UnitConversionService $unitConversionService) {}
+    public function __construct(
+        private readonly UnitSystemConversionService $unitSystemConversionService,
+        private readonly CalibrationService $calibrationService,
+        private readonly SensorRepository $sensorRepository,
+    ) {}
 
     /**
      * Processes a standard time-series result set.
@@ -31,15 +38,26 @@ class SensorDataProcessor
             $unit = $value['unit'];
             $dataValue = $value['_value'];
 
-            if ($unitPreference === 'imperial') {
-                $dataValue = $this->unitConversionService->convertToImperial($dataValue, $unit);
-                $unit = $this->unitConversionService->convertUnitToImperial($unit);
+            $sensorId = $value['sensor_id'] ?? null;
+            if ($sensorId) {
+                $sensor = $this->sensorRepository->findOneBy(['unique_id' => $sensorId]);
+                if ($sensor) {
+                    $calibration = $this->calibrationService->getLatestCalibration($sensor, $value['data_type'] ?? null);
+                    $dataValue = $this->calibrationService->applyCalibration($calibration, (float) $dataValue);
+                }
+            }
+
+            if (in_array($unitPreference, ['imperial', 'us'], true)) {
+                $system = $unitPreference === 'us' ? UnitSystem::US : UnitSystem::IMPERIAL;
+                $converted = $this->unitSystemConversionService->convert($dataValue, $unit, $system);
+                $dataValue = $converted['value'];
+                $unit = $converted['unit'];
             }
 
             $processedData[] = [
                 'time' => $value['_time'],
                 'data_type' => ucfirst($value['data_type']),
-                'unit' => ucfirst($unit),
+                'unit' => $unit,
                 'sensor_id' => $value['sensor_id'],
                 'value' => is_float($dataValue) ? round($dataValue, 2) : $dataValue,
             ];
