@@ -45,10 +45,12 @@ class Device
      */
     #[ORM\Column(length: 64, unique: true)]
     #[Groups(['device:read'])]
+    #[SerializedName('hardware_id')]
     private ?string $hardwareId = null;
 
     #[ORM\Column(length: 32, enumType: DeviceType::class)]
     #[Groups(['device:read'])]
+    #[SerializedName('device_type')]
     private DeviceType $deviceType;
 
     #[ORM\Column(length: 32)]
@@ -60,6 +62,7 @@ class Device
      */
     #[ORM\Column(length: 32, nullable: true)]
     #[Groups(['device:read'])]
+    #[SerializedName('firmware_version')]
     private ?string $firmwareVersion = null;
 
     /**
@@ -67,6 +70,7 @@ class Device
      */
     #[ORM\Column(length: 32, nullable: true)]
     #[Groups(['device:read'])]
+    #[SerializedName('target_firmware_version')]
     private ?string $targetFirmwareVersion = null;
 
     /**
@@ -74,6 +78,7 @@ class Device
      */
     #[ORM\Column(length: 32, nullable: true)]
     #[Groups(['device:read'])]
+    #[SerializedName('ota_status')]
     private ?string $otaStatus = null;
 
     /**
@@ -81,6 +86,7 @@ class Device
      */
     #[ORM\Column(type: Types::SMALLINT, nullable: true)]
     #[Groups(['device:read'])]
+    #[SerializedName('ota_progress')]
     private ?int $otaProgress = null;
 
     /**
@@ -94,6 +100,7 @@ class Device
      */
     #[ORM\Column(length: 64, unique: true)]
     #[Groups(['device:read'])]
+    #[SerializedName('mqtt_client_id')]
     private ?string $mqttClientId = null;
 
     /**
@@ -101,6 +108,7 @@ class Device
      */
     #[ORM\Column(type: Types::INTEGER, options: ['default' => 60])]
     #[Groups(['device:read', 'device:config'])]
+    #[SerializedName('reporting_interval')]
     private int $reportingInterval = 60;
 
     /**
@@ -108,6 +116,7 @@ class Device
      */
     #[ORM\Column(length: 45, nullable: true)]
     #[Groups(['device:read'])]
+    #[SerializedName('ip_address')]
     private ?string $ipAddress = null;
 
     /**
@@ -115,6 +124,7 @@ class Device
      */
     #[ORM\Column(length: 64, nullable: true)]
     #[Groups(['device:read'])]
+    #[SerializedName('wifi_ssid')]
     private ?string $wifiSsid = null;
 
     /**
@@ -122,14 +132,17 @@ class Device
      */
     #[ORM\Column(type: Types::SMALLINT, nullable: true)]
     #[Groups(['device:read'])]
+    #[SerializedName('wifi_rssi')]
     private ?int $wifiRssi = null;
 
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE)]
     #[Groups(['device:read'])]
+    #[SerializedName('created_at')]
     private \DateTimeImmutable $createdAt;
 
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     #[Groups(['device:read'])]
+    #[SerializedName('last_seen_at')]
     private ?\DateTimeImmutable $lastSeenAt = null;
 
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
