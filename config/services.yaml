@@ -112,26 +112,14 @@ services:
         arguments:
             $firmwareUploadDir: '%kernel.project_dir%/var/firmware'
             $urlResolver: '@App\Device\Service\FirmwareUrlResolver'
+    App\Device\Service\FirmwareRollbackDetector:
+        arguments:
+            $mqttClient: '@?app.mqtt.client'
     App\Device\Service\FirmwareUrlResolver:
         arguments:
             $publicFirmwareBaseUrl: '%env(default::FIRMWARE_BASE_URL)%'
     App\Shared\Service\DataAggregationService: ~
-    App\Device\Command\FirmwareRolloutCommand: ~
     App\Device\Command\FirmwareRollbackCommand: ~
-    app.mqtt.client:
-        class: PhpMqtt\Client\MqttClient
-        factory: ['PhpMqtt\Client\MqttClient', 'fromConnectionSettings']
-        arguments:
-            - '%env(MQTT_HOST)%'
-            - '%env(int:MQTT_PORT)%'
-            - '%env(MQTT_CLIENT_ID)%'
-            - '@PhpMqtt\Client\ConnectionSettings'
-    PhpMqtt\Client\MqttClient: '@app.mqtt.client'
-    PhpMqtt\Client\ConnectionSettings:
-        class: PhpMqtt\Client\ConnectionSettings
-        factory: ['PhpMqtt\Client\ConnectionSettings', 'fromArray']
-        arguments:
-            - { username: '%env(MQTT_USERNAME)%', password: '%env(MQTT_PASSWORD)%', useTls: '%env(bool:MQTT_TLS_STATUS)%' }
     App\Subscription\Service\SubscriptionInvoiceService:
         arguments:
             $pdfDirectory: '%kernel.project_dir%/public/invoices'
@@ -144,9 +132,13 @@ services:
         arguments:
             $rpId: '%env(WEBAUTHN_RP_ID)%'
 
+    Stripe\StripeClient:
+        arguments:
+            $config: '%env(STRIPE_SECRET_KEY)%'
+
     App\Subscription\Service\StripePaymentService:
         arguments:
-            $stripeSecretKey: '%env(STRIPE_SECRET_KEY)%'
+            $stripeClient: '@Stripe\StripeClient'
             $stripeWebhookSecret: '%env(STRIPE_WEBHOOK_SECRET)%'
             $appUrl: '%env(VUE_APP_URL)%'
 

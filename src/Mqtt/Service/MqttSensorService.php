@@ -3,14 +3,15 @@
 namespace App\Mqtt\Service;
 
 use App\Alerts\Service\SensorAlertService;
+use App\Device\Repository\DeviceRepository;
+use App\Device\Service\FirmwareMetricsService;
 use App\Mqtt\DTO\MqttControlPayload;
+use App\Mqtt\DTO\MqttFirmwareStatusPayload;
 use App\Mqtt\DTO\MqttTelemetryPayload;
 use App\Sensor\Repository\SensorRepository;
 use App\Shared\Service\DataNormalisationService;
 use App\Shared\Service\InfluxDBService;
 use App\Shared\Service\UnitConversionService;
-use App\Device\Repository\DeviceRepository;
-use App\Device\Service\FirmwareMetricsService;
 use PhpMqtt\Client\ConnectionSettings;
 use PhpMqtt\Client\Exceptions\ConfigurationInvalidException;
 use PhpMqtt\Client\Exceptions\ConnectingToBrokerFailedException;
