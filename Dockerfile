@@ -1,5 +1,5 @@
 # Stage 1: Create a complete base image
-FROM php:8.2-fpm-alpine AS base
+FROM php:8.4-fpm-alpine AS base
 
 # Install system dependencies for extensions, NGINX, and Supervisord
 RUN apk add --no-cache \
