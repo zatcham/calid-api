@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Shared\Response;
 
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpKernel\Event\ViewEvent;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
@@ -35,8 +36,8 @@ class ApiResponseWrapperListener implements EventSubscriberInterface
     {
         $controllerResult = $event->getControllerResult();
 
-        // Respect existing JSON responses (e.g., streams/binary)
-        if ($controllerResult instanceof JsonResponse) {
+        // Respect existing responses (e.g., streams/binary)
+        if ($controllerResult instanceof JsonResponse || $controllerResult instanceof \Symfony\Component\HttpFoundation\Response) {
             return;
         }
 
