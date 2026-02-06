@@ -57,7 +57,7 @@ class TelemetryHandler
 
         $pointData = [];
         foreach ($payload->data as $dataType => $reading) {
-            $normalised = $this->dataNormalisationService->normalizeReading($dataType, $reading);
+            $normalised = $this->dataNormalisationService->normaliseReading($dataType, $reading);
             if ($normalised === null) {
                 continue;
             }

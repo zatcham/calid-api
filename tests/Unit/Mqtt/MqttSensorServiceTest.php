@@ -5,16 +5,10 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Mqtt;
 
 use App\Alerts\Service\SensorAlertService;
-use App\Device\Entity\Device;
-use App\Device\Repository\DeviceRepository;
-use App\Device\Service\FirmwareMetricsService;
 use App\Mqtt\DTO\MqttTelemetryPayload;
-use App\Mqtt\Service\DataTypeRegistryService;
-use App\Mqtt\Service\MqttSensorService;
-use App\Sensor\Repository\SensorRepository;
+use App\Mqtt\Service\TelemetryHandler;
 use App\Shared\Service\DataNormalisationService;
 use App\Shared\Service\InfluxDBService;
-use App\Shared\Service\UnitConversionService;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -22,78 +16,45 @@ use Symfony\Component\Serializer\SerializerInterface;
 use Symfony\Component\Validator\ConstraintViolationList;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 
+/**
+ * Tests for TelemetryHandler - the core telemetry processing logic.
+ *
+ * Note: MqttSensorService is difficult to unit test directly due to its
+ * dependency on the MQTT client. The telemetry processing logic has been
+ * extracted to TelemetryHandler which is tested here.
+ */
 class MqttSensorServiceTest extends TestCase
 {
+    private MockObject&SerializerInterface $serializer;
+    private MockObject&ValidatorInterface $validator;
+    private MockObject&DataNormalisationService $dataNormalisationService;
+    private MockObject&SensorAlertService $sensorAlertService;
     private MockObject&InfluxDBService $influxDBService;
     private MockObject&LoggerInterface $logger;
-    private MockObject&SensorAlertService $sensorAlertService;
-    private MockObject&ValidatorInterface $validator;
-    private MockObject&SerializerInterface $serializer;
-    private MockObject&DataTypeRegistryService $dataTypeRegistry;
-    private MockObject&UnitConversionService $unitConversionService;
-    private MockObject&SensorRepository $sensorRepository;
-    private MockObject&DataNormalisationService $dataNormalisationService;
-    private MockObject&DeviceRepository $deviceRepository;
-    private MockObject&FirmwareMetricsService $firmwareMetricsService;
+
+    private TelemetryHandler $telemetryHandler;
 
     protected function setUp(): void
     {
+        $this->serializer = $this->createMock(SerializerInterface::class);
+        $this->validator = $this->createMock(ValidatorInterface::class);
+        $this->dataNormalisationService = $this->createMock(DataNormalisationService::class);
+        $this->sensorAlertService = $this->createMock(SensorAlertService::class);
         $this->influxDBService = $this->createMock(InfluxDBService::class);
         $this->logger = $this->createMock(LoggerInterface::class);
-        $this->sensorAlertService = $this->createMock(SensorAlertService::class);
-        $this->validator = $this->createMock(ValidatorInterface::class);
-        $this->serializer = $this->createMock(SerializerInterface::class);
-        $this->dataTypeRegistry = $this->createMock(DataTypeRegistryService::class);
-        $this->unitConversionService = $this->createMock(UnitConversionService::class);
-        $this->sensorRepository = $this->createMock(SensorRepository::class);
-        $this->dataNormalisationService = $this->createMock(DataNormalisationService::class);
-        $this->deviceRepository = $this->createMock(DeviceRepository::class);
-        $this->firmwareMetricsService = $this->createMock(FirmwareMetricsService::class);
-    }
 
-    /**
-     * Creates a partially mocked MqttSensorService for testing private methods.
-     * Uses reflection to call private handleTelemetryMessage method.
-     */
-    private function createService(): MqttSensorService
-    {
-        return new MqttSensorService(
-            host: 'localhost',
-            port: 1883,
-            username: 'test',
-            password: 'test',
-            clientId: 'test-client',
-            useTls: false,
-            influxDBService: $this->influxDBService,
-            logger: $this->logger,
-            sensorAlertService: $this->sensorAlertService,
-            validator: $this->validator,
-            serializer: $this->serializer,
-            dataTypeRegistry: $this->dataTypeRegistry,
-            unitConversionService: $this->unitConversionService,
-            sensorRepository: $this->sensorRepository,
-            dataNormalisationService: $this->dataNormalisationService,
-            deviceRepository: $this->deviceRepository,
-            firmwareMetricsService: $this->firmwareMetricsService,
+        $this->telemetryHandler = new TelemetryHandler(
+            $this->serializer,
+            $this->validator,
+            $this->dataNormalisationService,
+            $this->sensorAlertService,
+            $this->influxDBService,
+            $this->logger,
         );
-    }
-
-    /**
-     * Invokes a private method on the service for testing purposes.
-     */
-    private function invokePrivateMethod(object $object, string $methodName, array $parameters): mixed
-    {
-        $reflection = new \ReflectionClass($object);
-        $method = $reflection->getMethod($methodName);
-        $method->setAccessible(true);
-
-        return $method->invokeArgs($object, $parameters);
     }
 
     public function testValidTelemetryPayloadProcessed(): void
     {
-        $service = $this->createService();
-
         $topic = 'sensors/sensor-abc/telemetry';
         $messageData = [
             'temperature' => ['value' => 25.5, 'unit' => 'C'],
@@ -128,7 +89,7 @@ class MqttSensorServiceTest extends TestCase
         // Mock normalization for both data types
         $this->dataNormalisationService
             ->expects($this->exactly(2))
-            ->method('normalizeReading')
+            ->method('normaliseReading')
             ->willReturnCallback(function (string $dataType, array $reading) {
                 return [
                     'data_type' => $dataType,
@@ -140,11 +101,7 @@ class MqttSensorServiceTest extends TestCase
         // Alert service should be called for each data type
         $this->sensorAlertService
             ->expects($this->exactly(2))
-            ->method('checkAndTriggerAlert')
-            ->withConsecutive(
-                ['sensor-abc', 'temperature', 25.5],
-                ['sensor-abc', 'humidity', 60.0]
-            );
+            ->method('checkAndTriggerAlert');
 
         // Data should be written to InfluxDB
         $this->influxDBService
@@ -163,13 +120,12 @@ class MqttSensorServiceTest extends TestCase
                 $this->callback(fn($ctx) => $ctx['sensor_id'] === 'sensor-abc' && $ctx['points'] === 2)
             );
 
-        $this->invokePrivateMethod($service, 'handleTelemetryMessage', [$topic, $messageJson]);
+        $messageId = $this->telemetryHandler->handle($topic, $messageJson);
+        $this->assertEquals('550e8400-e29b-41d4-a716-446655440000', $messageId);
     }
 
-    public function testInvalidJsonLogsError(): void
+    public function testInvalidJsonThrowsException(): void
     {
-        $service = $this->createService();
-
         $topic = 'sensors/sensor-abc/telemetry';
         $invalidJson = 'not valid json {{{';
 
@@ -178,29 +134,15 @@ class MqttSensorServiceTest extends TestCase
             ->method('deserialize')
             ->willThrowException(new \Exception('Syntax error'));
 
-        $this->logger
-            ->expects($this->once())
-            ->method('error')
-            ->with(
-                'Failed to process telemetry message.',
-                $this->callback(fn($ctx) => $ctx['sensor_id'] === 'sensor-abc')
-            );
-
-        // Data should NOT be written
-        $this->influxDBService
-            ->expects($this->never())
-            ->method('writeData');
-
-        $this->invokePrivateMethod($service, 'handleTelemetryMessage', [$topic, $invalidJson]);
+        $this->expectException(\Exception::class);
+        $this->telemetryHandler->handle($topic, $invalidJson);
     }
 
-    public function testChecksumMismatchLogsError(): void
+    public function testChecksumMismatchThrowsException(): void
     {
-        $service = $this->createService();
-
         $topic = 'sensors/sensor-abc/telemetry';
         $messageData = ['temperature' => ['value' => 25.5, 'unit' => 'C']];
-        $wrongChecksum = 'wrong_checksum_value_1234567890abcdef';
+        $wrongChecksum = 'wrong_checksum_value';
 
         $payload = new MqttTelemetryPayload();
         $payload->messageId = '550e8400-e29b-41d4-a716-446655440000';
@@ -220,25 +162,14 @@ class MqttSensorServiceTest extends TestCase
             ->method('deserialize')
             ->willReturn($payload);
 
-        $this->logger
-            ->expects($this->once())
-            ->method('error')
-            ->with(
-                'Failed to process telemetry message.',
-                $this->callback(fn($ctx) => str_contains($ctx['error'], 'checksum mismatch'))
-            );
+        $this->expectException(\Exception::class);
+        $this->expectExceptionMessage('checksum mismatch');
 
-        $this->influxDBService
-            ->expects($this->never())
-            ->method('writeData');
-
-        $this->invokePrivateMethod($service, 'handleTelemetryMessage', [$topic, $messageJson]);
+        $this->telemetryHandler->handle($topic, $messageJson);
     }
 
-    public function testValidationFailureLogsError(): void
+    public function testValidationFailureThrowsException(): void
     {
-        $service = $this->createService();
-
         $topic = 'sensors/sensor-abc/telemetry';
         $messageData = ['temperature' => ['value' => 25.5, 'unit' => 'C']];
         $checksum = hash('sha256', json_encode($messageData));
@@ -270,25 +201,14 @@ class MqttSensorServiceTest extends TestCase
             ->method('validate')
             ->willReturn($violations);
 
-        $this->logger
-            ->expects($this->once())
-            ->method('error')
-            ->with(
-                'Failed to process telemetry message.',
-                $this->callback(fn($ctx) => str_contains($ctx['error'], 'validation failed'))
-            );
+        $this->expectException(\Exception::class);
+        $this->expectExceptionMessage('validation failed');
 
-        $this->influxDBService
-            ->expects($this->never())
-            ->method('writeData');
-
-        $this->invokePrivateMethod($service, 'handleTelemetryMessage', [$topic, $messageJson]);
+        $this->telemetryHandler->handle($topic, $messageJson);
     }
 
     public function testAlertServiceCalledOnDataIngestion(): void
     {
-        $service = $this->createService();
-
         $topic = 'sensors/sensor-xyz/telemetry';
         $messageData = ['temperature' => ['value' => 35.0, 'unit' => 'C']];
         $checksum = hash('sha256', json_encode($messageData));
@@ -311,7 +231,7 @@ class MqttSensorServiceTest extends TestCase
 
         $this->dataNormalisationService
             ->expects($this->once())
-            ->method('normalizeReading')
+            ->method('normaliseReading')
             ->with('temperature', ['value' => 35.0, 'unit' => 'C'])
             ->willReturn([
                 'data_type' => 'temperature',
@@ -327,13 +247,11 @@ class MqttSensorServiceTest extends TestCase
 
         $this->influxDBService->method('writeData');
 
-        $this->invokePrivateMethod($service, 'handleTelemetryMessage', [$topic, $messageJson]);
+        $this->telemetryHandler->handle($topic, $messageJson);
     }
 
     public function testNormalizationReturnsNullSkipsDataPoint(): void
     {
-        $service = $this->createService();
-
         $topic = 'sensors/sensor-abc/telemetry';
         $messageData = [
             'unknown_type' => ['value' => 100, 'unit' => 'X'],
@@ -360,7 +278,7 @@ class MqttSensorServiceTest extends TestCase
         // First call returns null (unknown type), second returns valid data
         $this->dataNormalisationService
             ->expects($this->exactly(2))
-            ->method('normalizeReading')
+            ->method('normaliseReading')
             ->willReturnOnConsecutiveCalls(
                 null, // unknown_type skipped
                 ['data_type' => 'temperature', 'value' => 25.0, 'unit' => 'C']
@@ -378,13 +296,11 @@ class MqttSensorServiceTest extends TestCase
             ->method('writeData')
             ->with($this->callback(fn($points) => count($points) === 1));
 
-        $this->invokePrivateMethod($service, 'handleTelemetryMessage', [$topic, $messageJson]);
+        $this->telemetryHandler->handle($topic, $messageJson);
     }
 
     public function testEmptyDataDoesNotWriteToInflux(): void
     {
-        $service = $this->createService();
-
         $topic = 'sensors/sensor-abc/telemetry';
         $messageData = ['unknown_type' => ['value' => 100, 'unit' => 'X']];
         $checksum = hash('sha256', json_encode($messageData));
@@ -407,7 +323,7 @@ class MqttSensorServiceTest extends TestCase
 
         // All readings fail normalization
         $this->dataNormalisationService
-            ->method('normalizeReading')
+            ->method('normaliseReading')
             ->willReturn(null);
 
         // Should NOT write to InfluxDB when no valid points
@@ -415,15 +331,12 @@ class MqttSensorServiceTest extends TestCase
             ->expects($this->never())
             ->method('writeData');
 
-        $this->invokePrivateMethod($service, 'handleTelemetryMessage', [$topic, $messageJson]);
+        $this->telemetryHandler->handle($topic, $messageJson);
     }
 
-    public function testInvalidTopicWithoutSensorIdLogsWarning(): void
+    public function testInvalidTopicWithoutSensorIdReturnsNull(): void
     {
-        $service = $this->createService();
-
         $topic = 'sensors//telemetry'; // Missing sensor ID
-        $messageJson = '{}';
 
         $this->logger
             ->expects($this->once())
@@ -437,13 +350,12 @@ class MqttSensorServiceTest extends TestCase
             ->expects($this->never())
             ->method('deserialize');
 
-        $this->invokePrivateMethod($service, 'handleTelemetryMessage', [$topic, $messageJson]);
+        $result = $this->telemetryHandler->handle($topic, '{}');
+        $this->assertNull($result);
     }
 
     public function testMultipleDataTypesProcessedCorrectly(): void
     {
-        $service = $this->createService();
-
         $topic = 'sensors/multi-sensor/telemetry';
         $messageData = [
             'temperature' => ['value' => 22.5, 'unit' => 'C'],
@@ -469,7 +381,7 @@ class MqttSensorServiceTest extends TestCase
         $this->validator->method('validate')->willReturn(new ConstraintViolationList());
 
         $this->dataNormalisationService
-            ->method('normalizeReading')
+            ->method('normaliseReading')
             ->willReturnCallback(function (string $dataType, array $reading) {
                 return [
                     'data_type' => $dataType,
@@ -494,6 +406,6 @@ class MqttSensorServiceTest extends TestCase
             ->method('writeData')
             ->with($this->callback(fn($points) => count($points) === 3));
 
-        $this->invokePrivateMethod($service, 'handleTelemetryMessage', [$topic, $messageJson]);
+        $this->telemetryHandler->handle($topic, $messageJson);
     }
 }

@@ -102,12 +102,12 @@ services:
             $password: '%env(MQTT_PASSWORD)%'
             $clientId: '%env(MQTT_CLIENT_ID)%'
             $useTls: '%env(bool:MQTT_TLS_STATUS)%'
-            $influxDBService: '@App\Shared\Service\InfluxDBService'
             $logger: '@logger'
-            $sensorAlertService: '@App\Alerts\Service\SensorAlertService'
-            $validator: '@validator'
+            $serializer: '@serializer'
+            $sensorRepository: '@App\Sensor\Repository\SensorRepository'
             $deviceRepository: '@App\Device\Repository\DeviceRepository'
             $firmwareMetricsService: '@App\Device\Service\FirmwareMetricsService'
+            $telemetryHandler: '@App\Mqtt\Service\TelemetryHandler'
     App\Device\Service\FirmwareService:
         arguments:
             $firmwareUploadDir: '%kernel.project_dir%/var/firmware'
