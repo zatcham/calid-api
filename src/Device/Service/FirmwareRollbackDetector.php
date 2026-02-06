@@ -13,7 +13,7 @@ class FirmwareRollbackDetector
         private readonly InfluxDBService $influxDBService,
         private readonly FirmwareService $firmwareService,
         private readonly DeviceCommandService $commandService,
-        private readonly ?\PhpMqtt\Client\MqttClient $mqttClient,
+        private readonly ?\PhpMqtt\Client\MqttClient $mqttClient = null,
     ) {}
 
     public function detectAndRollback(string $version, float $failureRateThreshold = 0.2): int
