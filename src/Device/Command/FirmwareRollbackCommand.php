@@ -8,6 +8,7 @@ use App\Device\Repository\DeviceRepository;
 use App\Device\Service\DeviceCommandService;
 use App\Device\Service\FirmwareService;
 use Doctrine\ORM\EntityManagerInterface;
+use PhpMqtt\Client\MqttClient;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -25,6 +26,7 @@ class FirmwareRollbackCommand extends Command
         private readonly DeviceCommandService $commandService,
         private readonly EntityManagerInterface $entityManager,
         private readonly LoggerInterface $logger,
+        private readonly ?MqttClient $mqttClient = null,
     ) {
         parent::__construct();
     }
@@ -57,13 +59,18 @@ class FirmwareRollbackCommand extends Command
                 $this->firmwareService->resolveDownloadUrl($stable),
                 $stable->getVersion()
             );
-            
-            // Log command for now - actual MQTT publishing needs MqttSensorService integration
+
+            $topic = sprintf('devices/%s/commands', $device->getMqttClientId());
+            if ($this->mqttClient) {
+                $this->mqttClient->publish($topic, json_encode($payload, JSON_THROW_ON_ERROR));
+            }
+
             $this->logger->info('Firmware rollback command queued', [
                 'device' => $device->getMqttClientId(),
                 'version' => $stable->getVersion(),
+                'topic' => $topic,
             ]);
-            
+
             $device->setOtaStatus('scheduled');
         }
 

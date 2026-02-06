@@ -4,13 +4,8 @@ declare(strict_types=1);
 
 namespace App\Device\Command;
 
-use App\Device\Repository\DeviceRepository;
-use App\Device\Repository\FirmwareReleaseRepository;
-use App\Device\Service\DeviceCommandService;
-use App\Device\Service\FirmwareService;
-use Doctrine\ORM\EntityManagerInterface;
-use PhpMqtt\Client\MqttClient;
-use Psr\Log\LoggerInterface;
+ use App\Device\Repository\FirmwareReleaseRepository;
+ use App\Device\Service\FirmwareRolloutService;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
@@ -23,12 +18,7 @@ class FirmwareRolloutCommand extends Command
 {
     public function __construct(
         private readonly FirmwareReleaseRepository $releaseRepository,
-        private readonly DeviceRepository $deviceRepository,
-        private readonly DeviceCommandService $commandService,
-        private readonly FirmwareService $firmwareService,
-        private readonly EntityManagerInterface $entityManager,
-        private readonly LoggerInterface $logger,
-        private readonly ?MqttClient $mqttClient = null,
+        private readonly FirmwareRolloutService $rolloutService,
     ) {
         parent::__construct();
     }
@@ -52,39 +42,13 @@ class FirmwareRolloutCommand extends Command
             return Command::FAILURE;
         }
 
-        $devices = $this->deviceRepository->findBy(['targetFirmwareVersion' => $version, 'otaStatus' => 'scheduled']);
-        if (!$devices) {
-            $io->warning('No devices scheduled for this version');
+        $dispatched = $this->rolloutService->rolloutStage($release, $stage);
+        if ($dispatched === 0) {
+            $io->warning(sprintf('No devices dispatched for stage %d%%', $stage));
             return Command::SUCCESS;
         }
 
-        $chunkSize = max(1, (int) ceil(count($devices) * ($stage / 100)));
-        $selected = array_slice($devices, 0, $chunkSize);
-
-        foreach ($selected as $device) {
-            $payload = $this->commandService->generateFirmwareUpdateCommand(
-                $this->firmwareService->resolveDownloadUrl($release),
-                $version
-            );
-
-            $topic = sprintf('devices/%s/commands', $device->getMqttClientId());
-            $json = json_encode($payload, JSON_THROW_ON_ERROR);
-            if ($this->mqttClient) {
-                $this->mqttClient->publish($topic, $json);
-            }
-
-            $this->logger->info('Firmware update command queued', [
-                'device' => $device->getMqttClientId(),
-                'version' => $version,
-                'topic' => $topic,
-            ]);
-
-            $device->setOtaStatus('in_progress');
-            $device->setOtaProgress(0);
-        }
-
-        $this->entityManager->flush();
-        $io->success(sprintf('Scheduled firmware update for %d devices (stage %d%%)', count($selected), $stage));
+        $io->success(sprintf('Scheduled firmware update for %d devices (stage %d%%)', $dispatched, $stage));
         return Command::SUCCESS;
     }
 }

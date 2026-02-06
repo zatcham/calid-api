@@ -47,13 +47,18 @@ class DeviceController extends AbstractController
 
     #[Route('', name: 'list', methods: ['GET'])]
     #[OA\Get(summary: 'List all devices', description: 'Returns all devices owned by the authenticated user')]
+    #[OA\Parameter(name: 'page', in: 'query', schema: new OA\Schema(type: 'integer', default: 1))]
+    #[OA\Parameter(name: 'limit', in: 'query', schema: new OA\Schema(type: 'integer', default: 20, maximum: 100))]
     #[OA\Response(response: 200, description: 'List of devices')]
-    public function list(#[CurrentUser] User $user): JsonResponse
+    public function list(Request $request, #[CurrentUser] User $user): JsonResponse
     {
-        $devices = $this->deviceRepository->findByUser($user);
-        $data = $this->serializer->normalize($devices, null, ['groups' => 'device:read']);
+        $page = max(1, $request->query->getInt('page', 1));
+        $limit = min(100, max(1, $request->query->getInt('limit', 20)));
 
-        return $this->successResponse(['devices' => $data]);
+        $result = $this->deviceRepository->findByUserPaginated($user, $page, $limit);
+        $data = $this->serializer->normalize($result->items, null, ['groups' => 'device:read']);
+
+        return $this->successResponse(['devices' => $data], meta: $result->toMeta());
     }
 
     #[Route('/{id}', name: 'get', methods: ['GET'], requirements: ['id' => '\d+'])]
@@ -183,13 +188,13 @@ class DeviceController extends AbstractController
     #[OA\Get(summary: 'Get device pins', description: 'Returns all pin configurations for a device')]
     public function getPins(int $id, #[CurrentUser] User $user): JsonResponse
     {
-        $device = $this->deviceRepository->find($id);
+        // Use eager loading to avoid N+1 queries
+        $device = $this->deviceRepository->findWithPins($id);
 
         if (!$device || $device->getUser() !== $user) {
             return $this->notFoundResponse('Device not found');
         }
 
-        // TODO: Use serializer for pins too
         $pins = [];
         foreach ($device->getPins() as $pin) {
             $pins[] = [
@@ -363,6 +368,112 @@ class DeviceController extends AbstractController
             'topic' => $this->commandService->getCommandTopic($device),
             'payload' => $command,
         ]);
+    }
+
+    #[Route('/{id}/commands/ota', name: 'send_ota', methods: ['POST'], requirements: ['id' => '\d+'])]
+    #[OA\Post(summary: 'Trigger OTA update', description: 'Trigger an over-the-air firmware update on the device')]
+    #[OA\RequestBody(
+        content: new OA\JsonContent(properties: [
+            new OA\Property(property: 'version', type: 'string', description: 'Target firmware version (optional, uses stable if not specified)'),
+        ])
+    )]
+    #[OA\Response(response: 200, description: 'OTA update scheduled')]
+    #[OA\Response(response: 404, description: 'Device or firmware not found')]
+    public function sendOta(int $id, Request $request, #[CurrentUser] User $user): JsonResponse
+    {
+        $device = $this->deviceRepository->find($id);
+
+        if (!$device || $device->getUser() !== $user) {
+            return $this->notFoundResponse('Device not found');
+        }
+
+        $data = json_decode($request->getContent(), true) ?? [];
+        $targetVersion = $data['version'] ?? null;
+
+        // If no version specified, use the stable release
+        $firmwareRepo = $this->entityManager->getRepository(\App\Device\Entity\FirmwareRelease::class);
+
+        if ($targetVersion) {
+            $release = $firmwareRepo->findOneBy(['version' => $targetVersion]);
+        } else {
+            $release = $firmwareRepo->findOneBy(['isStable' => true]);
+        }
+
+        if (!$release) {
+            return $this->errorResponse(ApiErrorCode::NOT_FOUND, 'Firmware release not found');
+        }
+
+        // Check if device already has this version
+        if ($device->getFirmwareVersion() === $release->getVersion()) {
+            return $this->successResponse([
+                'message' => 'Device already running this firmware version',
+                'current_version' => $device->getFirmwareVersion(),
+            ]);
+        }
+
+        // Schedule the update
+        $device->setTargetFirmwareVersion($release->getVersion());
+        $device->setOtaStatus('scheduled');
+        $device->setOtaProgress(0);
+        $this->entityManager->flush();
+
+        // Generate the OTA command
+        $firmwareUrl = $release->getFilePath(); // URL will be resolved by device
+        $command = $this->commandService->generateFirmwareUpdateCommand($firmwareUrl, $release->getVersion());
+
+        $this->auditService->log(
+            $user,
+            'ota_scheduled',
+            $device,
+            ['target_version' => $release->getVersion()],
+            ['action' => 'firmware_update']
+        );
+
+        return $this->successResponse([
+            'message' => 'OTA update scheduled',
+            'target_version' => $release->getVersion(),
+            'current_version' => $device->getFirmwareVersion(),
+            'topic' => $this->commandService->getCommandTopic($device),
+            'payload' => $command,
+        ]);
+    }
+
+    #[Route('/{id}/export', name: 'export_config', methods: ['GET'], requirements: ['id' => '\d+'])]
+    #[OA\Get(summary: 'Export device configuration', description: 'Export device configuration as JSON for backup')]
+    #[OA\Response(response: 200, description: 'Device configuration export')]
+    public function exportConfig(int $id, #[CurrentUser] User $user): JsonResponse
+    {
+        $device = $this->deviceRepository->findWithPins($id);
+
+        if (!$device || $device->getUser() !== $user) {
+            return $this->notFoundResponse('Device not found');
+        }
+
+        $export = [
+            'export_version' => '1.0',
+            'exported_at' => (new \DateTimeImmutable())->format(\DateTimeInterface::ATOM),
+            'device' => [
+                'name' => $device->getName(),
+                'device_type' => $device->getDeviceType()->value,
+                'reporting_interval' => $device->getReportingInterval(),
+                'config' => $device->getConfig(),
+            ],
+            'pins' => [],
+        ];
+
+        foreach ($device->getPins() as $pin) {
+            $export['pins'][] = [
+                'pin_identifier' => $pin->getPinIdentifier(),
+                'label' => $pin->getLabel(),
+                'sensor_type' => $pin->getSensorType()?->value,
+                'pin_role' => $pin->getPinRole(),
+                'mode' => $pin->getMode(),
+                'enabled' => $pin->isEnabled(),
+                'config' => $pin->getConfig(),
+            ];
+        }
+
+        return $this->successResponse($export);
     }
 
     #[Route('/types', name: 'device_types', methods: ['GET'])]
