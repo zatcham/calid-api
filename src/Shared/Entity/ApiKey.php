@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Shared\Entity;
 
+use App\Shared\Audit\Auditable;
 use App\User\Entity\User;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
@@ -11,6 +12,7 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Entity]
 #[ORM\Table(name: 'api_keys')]
 #[ORM\Index(name: 'idx_api_key_user', columns: ['user_id'])]
+#[Auditable(label: 'ApiKey')]
 class ApiKey
 {
     #[ORM\Id]

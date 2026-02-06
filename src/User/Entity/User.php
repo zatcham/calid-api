@@ -1,10 +1,13 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\User\Entity;
 
 use App\Alerts\Entity\AlertCondition;
 use App\Sensor\Entity\Sensor;
 use App\Sensor\Entity\SensorTags;
+use App\Shared\Audit\Auditable;
 use App\Shared\Entity\Organisation;
 use App\Subscription\Entity\Subscription;
 use App\User\Repository\UserRepository;
@@ -18,6 +21,7 @@ use Symfony\Component\Security\Core\User\UserInterface;
 #[ORM\Entity(repositoryClass: UserRepository::class)]
 #[ORM\UniqueConstraint(name: 'UNIQ_IDENTIFIER_EMAIL', fields: ['email'])]
 #[UniqueEntity(fields: ['email'], message: 'There is already an account with this email')]
+#[Auditable(label: 'User')]
 class User implements UserInterface, PasswordAuthenticatedUserInterface
 {
     #[ORM\Id]

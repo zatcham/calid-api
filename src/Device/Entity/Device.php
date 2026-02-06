@@ -1,19 +1,24 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Device\Entity;
 
 use App\Device\Enum\DeviceType;
 use App\Device\Repository\DeviceRepository;
+use App\Shared\Audit\Auditable;
 use App\User\Entity\User;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Serializer\Annotation\Groups;
+use Symfony\Component\Serializer\Annotation\SerializedName;
 
 #[ORM\Entity(repositoryClass: DeviceRepository::class)]
 #[ORM\Table(name: 'device')]
 #[ORM\Index(columns: ['hardware_id'], name: 'idx_device_hardware_id')]
+#[Auditable(label: 'Device')]
 class Device
 {
     public const STATUS_ONLINE = 'online';
@@ -192,6 +197,13 @@ class Device
     public function getDeviceType(): DeviceType
     {
         return $this->deviceType;
+    }
+
+    #[Groups(['device:read'])]
+    #[SerializedName('device_type_display')]
+    public function getDeviceTypeDisplay(): string
+    {
+        return $this->deviceType->getDisplayName();
     }
 
     public function setDeviceType(DeviceType $deviceType): static

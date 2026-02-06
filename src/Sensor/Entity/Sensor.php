@@ -1,9 +1,12 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Sensor\Entity;
 
 use App\Alerts\Entity\SensorAlert;
 use App\Sensor\Repository\SensorRepository;
+use App\Shared\Audit\Auditable;
 use App\User\Entity\User;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
@@ -12,6 +15,7 @@ use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Serializer\Annotation\Groups;
 
 #[ORM\Entity(repositoryClass: SensorRepository::class)]
+#[Auditable(label: 'Sensor')]
 class Sensor
 {
     #[ORM\Id]

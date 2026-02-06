@@ -1,7 +1,10 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Subscription\Entity;
 
+use App\Shared\Audit\Auditable;
 use App\Shared\Entity\Organisation;
 use App\Subscription\Enum\SubscriptionStatus;
 use App\Subscription\Enum\SubscriptionTier;
@@ -13,6 +16,7 @@ use Symfony\Component\Uid\Uuid;
 #[ORM\Entity(repositoryClass: SubscriptionRepository::class)]
 #[ORM\Table(name: 'subscriptions')]
 #[ORM\HasLifecycleCallbacks]
+#[Auditable(label: 'Subscription')]
 class Subscription
 {
     #[ORM\Id]

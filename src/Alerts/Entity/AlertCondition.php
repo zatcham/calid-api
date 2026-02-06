@@ -1,10 +1,12 @@
 <?php
-// src/Entity/SensorAlertCondition.php
+
+declare(strict_types=1);
 
 namespace App\Alerts\Entity;
 
 use App\Alerts\Repository\AlertConditionRepository;
 use App\Sensor\Entity\Sensor;
+use App\Shared\Audit\Auditable;
 use App\User\Entity\User;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
@@ -12,6 +14,7 @@ use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Serializer\Annotation\Groups;
 
 #[ORM\Entity(repositoryClass: AlertConditionRepository::class)]
+#[Auditable(label: 'AlertCondition')]
 class AlertCondition
 {
     #[ORM\Id]

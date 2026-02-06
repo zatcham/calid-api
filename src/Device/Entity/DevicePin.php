@@ -1,10 +1,13 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Device\Entity;
 
 use App\Device\Enum\SensorType;
 use App\Device\Repository\DevicePinRepository;
 use App\Sensor\Entity\Sensor;
+use App\Shared\Audit\Auditable;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Serializer\Annotation\Groups;
@@ -12,6 +15,7 @@ use Symfony\Component\Serializer\Annotation\Groups;
 #[ORM\Entity(repositoryClass: DevicePinRepository::class)]
 #[ORM\Table(name: 'device_pin')]
 #[ORM\UniqueConstraint(name: 'unique_device_pin', columns: ['device_id', 'pin_identifier'])]
+#[Auditable(label: 'DevicePin')]
 class DevicePin
 {
     #[ORM\Id]
