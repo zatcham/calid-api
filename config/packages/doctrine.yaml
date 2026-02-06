@@ -56,6 +56,18 @@ doctrine:
                 dir: '%kernel.project_dir%/src/Shared/Entity'
                 prefix: 'App\Shared\Entity'
                 alias: Shared
+            Device:
+                is_bundle: false
+                type: attribute
+                dir: '%kernel.project_dir%/src/Device/Entity'
+                prefix: 'App\Device\Entity'
+                alias: Device
+            EventBus:
+                is_bundle: false
+                type: attribute
+                dir: '%kernel.project_dir%/src/Shared/EventBus/Entity'
+                prefix: 'App\Shared\EventBus\Entity'
+                alias: EventBus
         controller_resolver:
             auto_mapping: true
 
