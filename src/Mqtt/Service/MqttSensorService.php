@@ -4,16 +4,11 @@ declare(strict_types=1);
 
 namespace App\Mqtt\Service;
 
-use App\Alerts\Service\SensorAlertService;
 use App\Device\Repository\DeviceRepository;
 use App\Device\Service\FirmwareMetricsService;
 use App\Mqtt\DTO\MqttControlPayload;
 use App\Mqtt\DTO\MqttFirmwareStatusPayload;
-use App\Mqtt\DTO\MqttTelemetryPayload;
 use App\Sensor\Repository\SensorRepository;
-use App\Shared\Service\DataNormalisationService;
-use App\Shared\Service\InfluxDBService;
-use App\Shared\Service\UnitConversionService;
 use PhpMqtt\Client\ConnectionSettings;
 use PhpMqtt\Client\Exceptions\ConfigurationInvalidException;
 use PhpMqtt\Client\Exceptions\ConnectingToBrokerFailedException;
@@ -23,8 +18,6 @@ use PhpMqtt\Client\Exceptions\RepositoryException;
 use PhpMqtt\Client\MqttClient;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Serializer\SerializerInterface;
-use Symfony\Component\Validator\Constraints as Assert;
-use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 class MqttSensorService
 {
@@ -54,17 +47,12 @@ class MqttSensorService
         private readonly string $clientId,
         private readonly bool $useTls,
         // Service Dependencies
-        private readonly InfluxDBService $influxDBService,
         private readonly LoggerInterface $logger,
-        private readonly SensorAlertService $sensorAlertService,
-        private readonly ValidatorInterface $validator,
         private readonly SerializerInterface $serializer,
-        private readonly DataTypeRegistryService $dataTypeRegistry,
-        private readonly UnitConversionService $unitConversionService,
         private readonly SensorRepository $sensorRepository,
-        private readonly DataNormalisationService $dataNormalisationService,
         private readonly DeviceRepository $deviceRepository,
         private readonly FirmwareMetricsService $firmwareMetricsService,
+        private readonly TelemetryHandler $telemetryHandler,
     ) {
         $this->client = new MqttClient($this->host, $this->port, $this->clientId);
     }
@@ -164,55 +152,12 @@ class MqttSensorService
         }
 
         try {
-            /** @var MqttTelemetryPayload $payload */
-            $payload = $this->serializer->deserialize($message, MqttTelemetryPayload::class, 'json');
-
-            // 1. Data Integrity Check
-            $expectedChecksum = hash('sha256', json_encode($payload->data));
-            if ($payload->checksum !== $expectedChecksum) {
-                throw new \Exception('Payload checksum mismatch. Data may be corrupted.');
-            }
-
-            // 2. Validation
-            $violations = $this->validator->validate($payload);
-            if (count($violations) > 0) {
-                throw new \Exception('Payload validation failed: ' . (string) $violations);
-            }
-
-            $pointData = [];
-            foreach ($payload->data as $dataType => $reading) {
-                $normalised = $this->dataNormalisationService->normalizeReading($dataType, $reading);
-                if ($normalised === null) {
-                    continue;
-                }
-
-                $canonicalValue = $normalised['value'];
-                $canonicalUnit = $normalised['unit'];
-
-                $this->sensorAlertService->checkAndTriggerAlert($sensorId, $dataType, $canonicalValue);
-
-                $pointData[] = [
-                    'measurement' => 'sensor_telemetry',
-                    'tags' => [
-                        'sensor_id' => $sensorId,
-                        'data_type' => $dataType,
-                        'unit' => $canonicalUnit,
-                    ],
-                    'fields' => [
-                        'value' => $canonicalValue,
-                    ],
-                    'time' => (new \DateTimeImmutable($payload->timestamp))->format('c'),
-                ];
-            }
-
-            // 7. Write to Database
-            if (!empty($pointData)) {
-                $this->influxDBService->writeData($pointData);
-                $this->logger->info('Successfully processed and stored telemetry data.', ['sensor_id' => $sensorId, 'points' => count($pointData)]);
-            }
+            $messageId = $this->telemetryHandler->handle($topic, $message);
 
             // 8. Send Acknowledgement
-            $this->publishAck($sensorId, $payload->messageId, true, 'Data processed successfully.');
+            if ($messageId) {
+                $this->publishAck($sensorId, $messageId, true, 'Data processed successfully.');
+            }
 
         } catch (\Exception $e) {
             $this->logger->error('Failed to process telemetry message.', [
@@ -222,11 +167,8 @@ class MqttSensorService
             ]);
             // Publish to Dead Letter Queue for manual inspection
             $this->client->publish(self::TOPIC_DLQ, $message, self::QOS_LEVEL_AT_LEAST_ONCE);
-
-            // Acknowledge failure to the sensor
-            if (isset($payload) && $payload->messageId) {
-                $this->publishAck($sensorId, $payload->messageId, false, 'Processing failed: ' . $e->getMessage());
-            }
+            
+            // We can't ACK reliably if handling failed without parsing, but TelemetryHandler logs errors.
         }
     }
 
