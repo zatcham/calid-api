@@ -24,11 +24,12 @@ services:
         exclude:
             - '../src/DependencyInjection/'
             - '../src/Entity/'
+            - '../src/**/DataFixtures/'
             - '../src/Kernel.php'
 
-    App\Shared\DataFixtures\:
-        resource: '../src/Shared/DataFixtures/'
-        tags: ['doctrine.fixture.orm']
+App\Shared\DataFixtures\:
+    resource: '../src/Shared/DataFixtures/'
+    tags: ['doctrine.fixture.orm']
     App\Shared\Audit\:
         resource: '../src/Shared/Audit/'
         tags: ['doctrine.repository_service']
