@@ -83,6 +83,9 @@ class DeviceController extends AbstractController
         $deviceType = DeviceType::tryFrom($dto->device_type);
         // MapRequestPayload validates existence, but Enum mapping might fail if not strict? 
         // DTO has #[Assert\Choice] so it should be valid string.
+        if (!$deviceType) {
+            return $this->validationErrorResponse('Invalid device_type');
+        }
 
         try {
             $device = $this->provisioningService->provisionDevice(

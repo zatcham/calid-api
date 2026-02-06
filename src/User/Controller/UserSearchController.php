@@ -2,6 +2,8 @@
 
 namespace App\User\Controller;
 
+use App\Shared\Response\ApiErrorCode;
+use App\Shared\Response\ApiResponseTrait;
 use App\User\Entity\User;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -21,6 +23,7 @@ use OpenApi\Attributes as OA;
 #[OA\Tag(name: 'User - Search', description: 'Endpoints for searching users')]
 class UserSearchController extends AbstractController
 {
+    use ApiResponseTrait;
     #[Route('/search', name: 'get', methods: ['GET'])]
     #[OA\Get(summary: 'Search users')]
     public function searchUsers(
@@ -29,7 +32,10 @@ class UserSearchController extends AbstractController
         $searchTerm = $request->query->get('email');
 
         if (!$searchTerm) {
-            return new JsonResponse(['message' => 'Search term is required'], Response::HTTP_BAD_REQUEST);
+            return $this->errorResponse(ApiErrorCode::BAD_REQUEST,'Missing search term');
+        }
+        if (!$this->getUser()) {
+            return $this->unauthorizedResponse('Not authorized');
         }
 
         // Search for users by email, excluding the current user
@@ -52,6 +58,6 @@ class UserSearchController extends AbstractController
             ];
         }, $users);
 
-        return new JsonResponse($results);
+        return $this->json($results);
     }
 }

@@ -31,7 +31,7 @@ class SubscriptionService
         $subscription->setAmount($tier->getPrice());
         $subscription->setCurrency('GBP');
         $subscription->setStartsAt($startsAt ?? new \DateTimeImmutable());
-        $subscription->setEndsAt($subscription->getStartsAt()->modify('+1 month'));
+        $subscription->setEndsAt($subscription->getStartsAt()?->modify('+1 month'));
 
         $this->entityManager->persist($subscription);
         $this->entityManager->flush();
@@ -55,7 +55,7 @@ class SubscriptionService
         }
 
         $subscription->setStatus(SubscriptionStatus::ACTIVE);
-        $subscription->setEndsAt($subscription->getEndsAt()->modify('+1 month'));
+        $subscription->setEndsAt($subscription->getEndsAt()?->modify('+1 month'));
 
         // Create new, then activate
 
@@ -68,16 +68,13 @@ class SubscriptionService
         $metadata = $subscription->getMetadata();
         $stripeSubscriptionId = $metadata['stripe_subscription_id'] ?? null;
 
-        if ($stripeSubscriptionId && $this->stripePaymentService) {
+        if (($stripeSubscriptionId && $this->stripePaymentService) || $subscription->getAmount() > 0) {
             // Subscription is managed by Stripe, status will be updated via webhooks
             $subscription->setStatus(SubscriptionStatus::ACTIVE);
             $user = $subscription->getUser();
-            $user->setPlan($subscription->getTier()->value);
-            $user->setHasActiveSubscription(true);
-        } elseif ($subscription->getAmount() <= 0) {
-            // Free subscription or fully discounted - activate immediately
-            $subscription->setStatus(SubscriptionStatus::ACTIVE);
-            $user = $subscription->getUser();
+            if (!$user) {
+                return;
+            }
             $user->setPlan($subscription->getTier()->value);
             $user->setHasActiveSubscription(true);
         } else {

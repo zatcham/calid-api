@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\User\Controller;
 
+use App\Shared\Response\ApiErrorCode;
+use App\Shared\Response\ApiResponseTrait;
 use App\User\Entity\UserSettings;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -23,6 +25,7 @@ use OpenApi\Attributes as OA;
 #[OA\Tag(name: 'User - Settings', description: 'Endpoints for managing user settings')]
 class UserSettingsController extends AbstractController
 {
+    use ApiResponseTrait;
     /**
      * Get user's settings
      * @return Response
@@ -54,12 +57,16 @@ class UserSettingsController extends AbstractController
      * @param Request $request
      * @param EntityManagerInterface $em
      * @return Response
+     * @throws \JsonException
      */
     #[Route('', name: 'update', methods: ['POST'])]
     #[OA\Response(response: 200, description: 'User settings updated')]
     public function setUserSettings(Request $request, EntityManagerInterface $em) : Response {
         $user = $this->getUser();
-        $data = json_decode($request->getContent(), true);
+        $data = json_decode($request->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        if (!$user || !$data) {
+            return $this->errorResponse(ApiErrorCode::BAD_REQUEST, 'Invalid request data');
+        }
         $userSettings = $user->getUserSettings();
 
         if (!$userSettings) { // If user has never changed settings before, create them

@@ -5,6 +5,8 @@ namespace App\Sensor\Service;
 use App\Sensor\Entity\Sensor;
 use App\Sensor\Entity\SensorCalibration;
 use App\Sensor\Repository\SensorCalibrationRepository;
+use App\Shared\Audit\AuditLog;
+use App\Shared\Audit\AuditService;
 use Doctrine\ORM\EntityManagerInterface;
 
 class CalibrationService
@@ -12,6 +14,7 @@ class CalibrationService
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
         private readonly SensorCalibrationRepository $calibrationRepository,
+        private readonly ?AuditService $auditService = null,
     ) {}
 
     public function createCalibration(Sensor $sensor, array $coefficients, ?string $dataType = null): SensorCalibration
@@ -23,6 +26,16 @@ class CalibrationService
 
         $this->entityManager->persist($calibration);
         $this->entityManager->flush();
+
+        if ($this->auditService && $sensor->getUser()) {
+            $this->auditService->log(
+                $sensor->getUser(),
+                AuditLog::EVENT_CREATED,
+                $sensor,
+                ['calibration' => $coefficients],
+                ['data_type' => $dataType]
+            );
+        }
 
         return $calibration;
     }

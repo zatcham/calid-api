@@ -17,7 +17,7 @@ use Symfony\Component\Serializer\Annotation\SerializedName;
 
 #[ORM\Entity(repositoryClass: DeviceRepository::class)]
 #[ORM\Table(name: 'device')]
-#[ORM\Index(columns: ['hardware_id'], name: 'idx_device_hardware_id')]
+#[ORM\Index(name: 'idx_device_hardware_id', columns: ['hardware_id'])]
 #[Auditable(label: 'Device')]
 class Device
 {

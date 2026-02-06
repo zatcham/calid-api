@@ -29,6 +29,9 @@ class SensorDataProcessor
         }
 
         $processedData = [];
+        if ($user === null || $user->getUserSettings() === null) {
+            return $processedData;
+        }
         $unitPreference = $user->getUserSettings()->getUnits();
 
         $records = array_merge(...array_map(fn ($table): array => $table->records, $tables));

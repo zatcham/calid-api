@@ -1,6 +1,7 @@
 <?php
 namespace App\Subscription\Controller;
 
+use App\Shared\Response\ApiResponseTrait;
 use App\Subscription\Service\SubscriptionInvoiceService;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -18,6 +19,7 @@ use OpenApi\Attributes as OA;
 #[OA\Tag(name: 'User - Invoices', description: 'Endpoints for managing user invoices')]
 class UserInvoiceController extends AbstractController
 {
+    use ApiResponseTrait;
     public function __construct(private SubscriptionInvoiceService $invoiceService)
     {}
 
@@ -26,6 +28,9 @@ class UserInvoiceController extends AbstractController
     public function list(): JsonResponse
     {
         $user = $this->getUser();
+        if (!$user) {
+            return $this->unauthorizedResponse();
+        }
         $invoices = $this->invoiceService->getUserInvoices($user);
 
         return $this->json([
@@ -48,6 +53,9 @@ class UserInvoiceController extends AbstractController
     public function downloadPdf(string $invoiceNumber): Response
     {
         $user = $this->getUser();
+        if (!$user) {
+            return $this->unauthorizedResponse();
+        }
         $pdfPath = $this->invoiceService->generatePdf($invoiceNumber, $user);
 
         return $this->file($pdfPath, $invoiceNumber . '.pdf');

@@ -61,6 +61,9 @@ class SensorInfoController extends AbstractController
     public function getStats(SensorRepository $sensorRepository): JsonResponse
     {
         $user = $this->getUser();
+        if (!$user) {
+            return $this->unauthorizedResponse();
+        }
         return $this->successResponse([
             'total_count' => count($user->getSensors()),
             'total_online' => $sensorRepository->countOnlineSensorsForUser($user->getId()),
@@ -527,7 +530,7 @@ class SensorInfoController extends AbstractController
         $newArray['is_public'] = $sensor->isPublic();
         $newArray['owner'] = [
             'id' => $sensor->getUser()->getId(),
-            'username' => ($sensor->getUser()->getFirstName() ?? 'No') . ' ' . ($sensor->getUser()->getLastName() ?? 'name')
+            'username' => ($sensor->getUser()?->getFirstName() ?? 'No') . ' ' . ($sensor->getUser()?->getLastName() ?? 'name')
         ];
 
         // Determine access level for current user
@@ -567,7 +570,7 @@ class SensorInfoController extends AbstractController
         foreach ($tags as $tag) {
             $tagArray['name'] = $tag->getName();
             $tagArray['unique_id'] = $tag->getUniqueId();
-            $tagArray['created_at'] = $tag->getCreatedAt()->format('Y-m-d H:i:s');
+            $tagArray['created_at'] = $tag->getCreatedAt()?->format('Y-m-d H:i:s');
             $tagsArray[] = $tagArray;
         }
         $newArray['tags'] = $tagsArray;

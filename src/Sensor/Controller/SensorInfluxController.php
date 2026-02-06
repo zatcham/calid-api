@@ -88,6 +88,9 @@ class SensorInfluxController extends AbstractController
     public function getSensorAverages(): JsonResponse
     {
         $user = $this->getUser();
+        if ($user === null) {
+            return $this->json(['error' => 'User not authenticated'], 403);
+        }
         $query = $this->queryBuilder->buildAveragesQuery($user);
         $raw_data = $this->queryBuilder->executeQuery($query);
         // Averages might have a different processing step

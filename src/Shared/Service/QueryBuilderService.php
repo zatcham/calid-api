@@ -301,7 +301,7 @@ class QueryBuilderService
         array $filter,
         array $fieldInfo,
     ): void {
-        $paramName = 'param_' . str_replace('.', '_', $fieldPath) . '_' . uniqid();
+        $paramName = 'param_' . str_replace('.', '_', $fieldPath) . '_' . uniqid("", true);
         $operator = $filter['operator'];
         $value = $this->castValue($filter['value'], $fieldInfo['type'] ?? 'string');
 

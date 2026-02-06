@@ -642,7 +642,7 @@ class SubscriptionFlowTest extends WebTestCase
     private function createAndAuthenticateUser(array $roles = []): User
     {
         $user = new User();
-        $user->setEmail('test_' . uniqid() . '@example.com');
+        $user->setEmail(uniqid("test_", true) . '@example.com');
         $user->setFirstName('Test');
         $user->setLastName('User');
         $user->setVerified(true);

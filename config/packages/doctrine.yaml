@@ -56,6 +56,12 @@ doctrine:
                 dir: '%kernel.project_dir%/src/Shared/Entity'
                 prefix: 'App\Shared\Entity'
                 alias: Shared
+            Audit:
+                is_bundle: false
+                type: attribute
+                dir: '%kernel.project_dir%/src/Shared/Audit'
+                prefix: 'App\Shared\Audit'
+                alias: Audit
             Device:
                 is_bundle: false
                 type: attribute

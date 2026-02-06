@@ -59,7 +59,7 @@ class Subscription
     private ?\DateTimeImmutable $nextBilledAt = null;
 
     #[ORM\Column(type: 'decimal', precision: 10, scale: 2)]
-    private string $amount;
+    private float $amount;
 
     #[ORM\Column(type: 'string', length: 3)]
     private string $currency = 'GBP';

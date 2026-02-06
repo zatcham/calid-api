@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Sensor\Controller;
 
 use App\Sensor\Repository\SensorRepository;
+use App\Shared\Response\ApiResponseTrait;
 use App\User\Entity\User;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -20,6 +21,7 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 #[IsGranted('IS_AUTHENTICATED_FULLY')]
 class SensorStatsController extends AbstractController
 {
+    use ApiResponseTrait;
     /**
      * Get all stats for dashboard : TODO : refactor
      * @param SensorRepository $sensorRepository
@@ -29,11 +31,15 @@ class SensorStatsController extends AbstractController
     public function getAllStats(SensorRepository $sensorRepository): Response
     {
         $user = $this->getUser();
+        if (!$user) {
+            return $this->unauthorizedResponse();
+        }
         $response['total_count'] = $this->getSensorCount($user);
         $response['total_online'] = $this->getOnlineSensorCount($user, $sensorRepository);
         $response['total_alert'] = $this->getAlertSensorCount($user, $sensorRepository);
         $response['total_offline'] = $this->getOfflineSensorCount($user, $sensorRepository);
-        return new JsonResponse($response, 200);
+
+        return $this->successResponse($response);
     }
 
     /**

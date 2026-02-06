@@ -133,7 +133,7 @@ class PasskeyService
         }
 
         /** @var PublicKeyCredentialCreationOptions $options */
-        $options = unserialize($cached['options']);
+        $options = unserialize($cached['options'], false);
         
         // Delete from cache
         $this->cache->delete($cacheKey);
@@ -147,7 +147,7 @@ class PasskeyService
         $publicKeyCredentialSource = $validator->check(
             $response,
             $options,
-            $this->requestStack->getCurrentRequest()->getHost(),
+            $this->requestStack->getCurrentRequest()?->getHost(),
         );
 
         // Save the passkey
@@ -238,7 +238,7 @@ class PasskeyService
         }
 
         /** @var PublicKeyCredentialRequestOptions $options */
-        $options = unserialize($cached['options']);
+        $options = unserialize($cached['options'], false);
         
         // Delete from cache
         $this->cache->delete($cacheKey);
@@ -252,7 +252,7 @@ class PasskeyService
         }
 
         /** @var PublicKeyCredentialSource $publicKeyCredentialSource */
-        $publicKeyCredentialSource = unserialize($passkey->getPublicKeyCredentialSource());
+        $publicKeyCredentialSource = unserialize($passkey->getPublicKeyCredentialSource(), false);
 
         // Validate the response
         $ceremonyStepManagerFactory = new CeremonyStepManagerFactory();
@@ -264,7 +264,7 @@ class PasskeyService
             $publicKeyCredentialSource,
             $response,
             $options,
-            $this->requestStack->getCurrentRequest()->getHost(),
+            $this->requestStack->getCurrentRequest()?->getHost(),
             $response->userHandle,
         );
 

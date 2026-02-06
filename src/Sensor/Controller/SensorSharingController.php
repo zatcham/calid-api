@@ -57,8 +57,8 @@ class SensorSharingController extends AbstractController
 
             return new JsonResponse([
                 'owner' => [
-                    'id' => $sensor->getUser()->getId(),
-                    'email' => $sensor->getUser()->getEmail(),
+                    'id' => $sensor->getUser()?->getId(),
+                    'email' => $sensor->getUser()?->getEmail(),
                 ],
                 'shared_users' => $sharedUsers,
                 'is_public' => $sensor->isPublic()

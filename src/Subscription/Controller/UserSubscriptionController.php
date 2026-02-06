@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Subscription\Controller;
 
+use App\Shared\Response\ApiErrorCode;
+use App\Shared\Response\ApiResponseTrait;
 use App\Subscription\Entity\SubscriptionDiscount;
 use App\Subscription\Enum\SubscriptionTier;
 use App\Subscription\Repository\SubscriptionDiscountRepository;
@@ -28,6 +30,7 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 #[OA\Tag(name: 'Subscriptions', description: 'Subscription management and billing')]
 class UserSubscriptionController extends AbstractController
 {
+    use ApiResponseTrait;
     public function __construct(private readonly EntityManagerInterface $entityManager, private readonly SubscriptionService $subscriptionService, private readonly SubscriptionDiscountRepository $subscriptionDiscountRepository)
     {}
 
@@ -454,6 +457,9 @@ class UserSubscriptionController extends AbstractController
     {
         $data = json_decode($request->getContent(), true);
         $discount = $this->subscriptionDiscountRepository->findOneBy(['code' => $data['code']]);
+        if (!$discount) {
+            return $this->errorResponse(code: ApiErrorCode::NOT_FOUND, message: 'Discount not found');
+        }
         $subscriptionDiscount = $this->subscriptionService->getDiscountDetails($discount);
 
         return new JsonResponse($subscriptionDiscount, Response::HTTP_OK);

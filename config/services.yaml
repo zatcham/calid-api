@@ -154,6 +154,8 @@ services:
     App\Shared\EventListener\ExceptionListener:
         arguments:
             $appEnv: '%env(APP_ENV)%'
+        tags:
+            - { name: 'kernel.event_listener', event: 'kernel.exception' }
 
     # ===== Reusable Components Configuration =====
     
