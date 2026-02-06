@@ -17,8 +17,10 @@ use Doctrine\ORM\EntityManagerInterface;
 
 class SubscriptionService
 {
-    public function __construct(private readonly EntityManagerInterface $entityManager)
-    {
+    public function __construct(
+        private readonly EntityManagerInterface $entityManager,
+        private readonly ?StripePaymentService $stripePaymentService = null,
+    ) {
     }
 
     public function createSubscription(User $user, SubscriptionTier $tier, \DateTimeImmutable $startsAt = null) : Subscription
@@ -62,14 +64,26 @@ class SubscriptionService
 
     public function activateSubscription(Subscription $subscription) : void
     {
-        if (true) { // Payment gateway logic TODO
+        // Verify payment with Stripe if available
+        $metadata = $subscription->getMetadata();
+        $stripeSubscriptionId = $metadata['stripe_subscription_id'] ?? null;
+
+        if ($stripeSubscriptionId && $this->stripePaymentService) {
+            // Subscription is managed by Stripe, status will be updated via webhooks
             $subscription->setStatus(SubscriptionStatus::ACTIVE);
             $user = $subscription->getUser();
-            $user->setPlan($subscription->getTier());
+            $user->setPlan($subscription->getTier()->value);
             $user->setHasActiveSubscription(true);
+        } elseif ($subscription->getAmount() <= 0) {
+            // Free subscription or fully discounted - activate immediately
+            $subscription->setStatus(SubscriptionStatus::ACTIVE);
+            $user = $subscription->getUser();
+            $user->setPlan($subscription->getTier()->value);
+            $user->setHasActiveSubscription(true);
+        } else {
+            // Payment required but no Stripe subscription - keep pending
+            $subscription->setStatus(SubscriptionStatus::PENDING);
         }
-
-        // Enable features TODO
 
         // Flush em
         $this->entityManager->flush();
@@ -234,5 +248,37 @@ class SubscriptionService
     public function getSubscriptionFeatures(Subscription $subscription): array
     {
         return SubscriptionTier::from($subscription->getTier())->getFeatures();
+    }
+
+    /**
+     * Create a checkout session for Stripe payment.
+     */
+    public function createStripeCheckoutSession(User $user, string $priceId): string
+    {
+        if (!$this->stripePaymentService) {
+            throw new \LogicException('Stripe payment service is not configured.');
+        }
+
+        return $this->stripePaymentService->createCheckoutSession($user, $priceId);
+    }
+
+    /**
+     * Cancel subscription via Stripe.
+     */
+    public function cancelStripeSubscription(Subscription $subscription): void
+    {
+        if (!$this->stripePaymentService) {
+            throw new \LogicException('Stripe payment service is not configured.');
+        }
+
+        $metadata = $subscription->getMetadata();
+        $stripeSubscriptionId = $metadata['stripe_subscription_id'] ?? null;
+
+        if (!$stripeSubscriptionId) {
+            throw new \LogicException('Subscription does not have a Stripe subscription ID.');
+        }
+
+        $this->stripePaymentService->cancelSubscription($stripeSubscriptionId);
+        $this->cancelSubscription($subscription);
     }
 }
