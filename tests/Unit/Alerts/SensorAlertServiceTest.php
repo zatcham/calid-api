@@ -70,12 +70,19 @@ class SensorAlertServiceTest extends TestCase
         $condition->setDataType($dataType);
         $condition->setCondition('above');
         $condition->setThreshold(20.0);
+        $condition->setUser(new \App\User\Entity\User());
 
         $this->alertConditionRepository
             ->expects($this->once())
             ->method('findBySensor')
             ->with($sensor)
             ->willReturn([$condition]);
+
+        $this->dslEvaluator
+            ->expects($this->once())
+            ->method('evaluate')
+            ->with('temperature > 20', ['temperature' => 25.5])
+            ->willReturn(true);
 
         // Expect alert trigger
         $this->entityManager
@@ -110,10 +117,17 @@ class SensorAlertServiceTest extends TestCase
         $condition->setDataType($dataType);
         $condition->setCondition('above');
         $condition->setThreshold(20.0);
+        $condition->setUser(new \App\User\Entity\User());
 
         $this->alertConditionRepository
             ->method('findBySensor')
             ->willReturn([$condition]);
+
+        $this->dslEvaluator
+            ->expects($this->once())
+            ->method('evaluate')
+            ->with('temperature > 20', ['temperature' => 15.0])
+            ->willReturn(false);
 
         // Expect NO alert
         $this->entityManager
@@ -140,6 +154,7 @@ class SensorAlertServiceTest extends TestCase
         $condition->setEnabled(true);
         $condition->setDataType($dataType);
         $condition->setDslExpression('humidity > 80');
+        $condition->setUser(new \App\User\Entity\User());
 
         $this->alertConditionRepository
             ->method('findBySensor')
