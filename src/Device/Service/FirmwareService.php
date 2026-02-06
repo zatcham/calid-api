@@ -46,7 +46,7 @@ class FirmwareService
 
     public function scheduleRollout(FirmwareRelease $release, array $deviceIds): void
     {
-        $devices = $this->deviceRepository->findBy(['id' => $deviceIds]);
+        $devices = $deviceIds ? $this->deviceRepository->findBy(['id' => $deviceIds]) : $this->deviceRepository->findBy(['targetFirmwareVersion' => $release->getVersion()]);
         foreach ($devices as $device) {
             $device->setTargetFirmwareVersion($release->getVersion());
             $device->setOtaStatus('scheduled');

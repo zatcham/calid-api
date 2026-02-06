@@ -50,7 +50,7 @@ class FirmwareRolloutCommand extends Command
             return Command::FAILURE;
         }
 
-        $devices = $this->deviceRepository->findBy(['targetFirmwareVersion' => $version]);
+        $devices = $this->deviceRepository->findBy(['targetFirmwareVersion' => $version, 'otaStatus' => 'scheduled']);
         if (!$devices) {
             $io->warning('No devices scheduled for this version');
             return Command::SUCCESS;
@@ -64,14 +64,13 @@ class FirmwareRolloutCommand extends Command
                 $this->firmwareService->resolveDownloadUrl($release),
                 $version
             );
-            
-            // Log command for now - actual MQTT publishing needs MqttSensorService integration
+
             $this->logger->info('Firmware update command queued', [
                 'device' => $device->getMqttClientId(),
                 'version' => $version,
             ]);
-            
-            $device->setOtaStatus('scheduled');
+
+            $device->setOtaStatus('in_progress');
             $device->setOtaProgress(0);
         }
 

@@ -99,7 +99,7 @@ class DevicePin
     /**
      * Last raw value read from this pin.
      */
-    #[ORM\Column(type: Types::FLOAT, nullable: true)]
+    #[ORM\Column(name: '`last_value`', type: Types::FLOAT, nullable: true)]
     private ?float $lastValue = null;
 
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
