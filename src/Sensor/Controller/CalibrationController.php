@@ -15,7 +15,7 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 #[Route('/api/v1/sensors', name: 'api.v1.sensors.calibration.')]
 #[IsGranted('IS_AUTHENTICATED_FULLY')]
-#[OA\Tag(name: 'Sensor Calibration', description: 'Manage sensor calibration curves')]
+#[OA\Tag(name: 'Sensor - Calibration', description: 'Manage sensor calibration curves')]
 class CalibrationController extends AbstractController
 {
     use ApiResponseTrait;
