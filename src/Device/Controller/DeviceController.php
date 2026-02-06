@@ -1,7 +1,11 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Device\Controller;
 
+use App\Device\Dto\DeviceProvisioningDto;
+use App\Device\Dto\DeviceUpdateDto;
 use App\Device\Entity\Device;
 use App\Device\Enum\DeviceType;
 use App\Device\Enum\SensorType;
@@ -20,6 +24,8 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
+use Symfony\Component\Serializer\SerializerInterface;
+use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
 
 #[Route('/api/v1/devices', name: 'api.v1.devices.')]
 #[IsGranted('IS_AUTHENTICATED_FULLY')]
@@ -33,6 +39,7 @@ class DeviceController extends AbstractController
         private readonly DeviceProvisioningService $provisioningService,
         private readonly DeviceCommandService $commandService,
         private readonly EntityManagerInterface $entityManager,
+        private readonly SerializerInterface $serializer,
     ) {}
 
     #[Route('', name: 'list', methods: ['GET'])]
@@ -41,10 +48,9 @@ class DeviceController extends AbstractController
     public function list(#[CurrentUser] User $user): JsonResponse
     {
         $devices = $this->deviceRepository->findByUser($user);
+        $data = $this->serializer->normalize($devices, null, ['groups' => 'device:read']);
 
-        return $this->successResponse([
-            'devices' => array_map(fn(Device $d) => $this->serializeDevice($d), $devices),
-        ]);
+        return $this->successResponse(['devices' => $data]);
     }
 
     #[Route('/{id}', name: 'get', methods: ['GET'], requirements: ['id' => '\d+'])]
@@ -60,61 +66,39 @@ class DeviceController extends AbstractController
             return $this->notFoundResponse('Device not found');
         }
 
-        return $this->successResponse([
-            'device' => $this->serializeDevice($device, true),
-        ]);
+        $data = $this->serializer->normalize($device, null, ['groups' => ['device:read', 'device:config']]);
+
+        return $this->successResponse(['device' => $data]);
     }
 
     #[Route('', name: 'provision', methods: ['POST'])]
     #[OA\Post(summary: 'Provision a new device', description: 'Register and provision a new hardware device')]
-    #[OA\RequestBody(
-        required: true,
-        content: new OA\JsonContent(
-            required: ['hardware_id', 'device_type', 'name'],
-            properties: [
-                new OA\Property(property: 'hardware_id', type: 'string', description: 'Unique hardware ID (MAC address or chip ID)'),
-                new OA\Property(property: 'device_type', type: 'string', enum: ['esp32', 'esp8266', 'raspberry_pi', 'raspberry_pi_pico', 'arduino', 'custom']),
-                new OA\Property(property: 'name', type: 'string', description: 'Friendly name for the device'),
-                new OA\Property(property: 'config', type: 'object', description: 'Initial device configuration'),
-            ]
-        )
-    )]
     #[OA\Response(response: 201, description: 'Device provisioned successfully')]
     #[OA\Response(response: 400, description: 'Invalid request or device already exists')]
-    public function provision(Request $request, #[CurrentUser] User $user): JsonResponse
+    public function provision(#[MapRequestPayload] DeviceProvisioningDto $dto, #[CurrentUser] User $user): JsonResponse
     {
-        $data = json_decode($request->getContent(), true);
-
-        $hardwareId = $data['hardware_id'] ?? null;
-        $deviceTypeValue = $data['device_type'] ?? null;
-        $name = $data['name'] ?? null;
-        $config = $data['config'] ?? null;
-
-        if (!$hardwareId || !$deviceTypeValue || !$name) {
-            return $this->validationErrorResponse('hardware_id, device_type, and name are required');
-        }
-
-        $deviceType = DeviceType::tryFrom($deviceTypeValue);
-        if (!$deviceType) {
-            return $this->validationErrorResponse('Invalid device_type');
-        }
+        $deviceType = DeviceType::tryFrom($dto->device_type);
+        // MapRequestPayload validates existence, but Enum mapping might fail if not strict? 
+        // DTO has #[Assert\Choice] so it should be valid string.
 
         try {
             $device = $this->provisioningService->provisionDevice(
                 $user,
-                $hardwareId,
+                $dto->hardware_id,
                 $deviceType,
-                $name,
-                $config
+                $dto->name,
+                $dto->config
             );
 
-            return $this->successResponse([
-                'device' => $this->serializeDevice($device, true),
+            $deviceData = $this->serializer->normalize($device, null, ['groups' => ['device:read', 'device:config']]);
+
+            return $this->createdResponse([
+                'device' => $deviceData,
                 'credentials' => [
                     'mqtt_client_id' => $device->getMqttClientId(),
                     'api_key' => $device->getApiKey(),
                 ],
-            ], Response::HTTP_CREATED);
+            ]);
         } catch (\RuntimeException $e) {
             return $this->errorResponse(ApiErrorCode::BAD_REQUEST, $e->getMessage());
         }
@@ -122,7 +106,7 @@ class DeviceController extends AbstractController
 
     #[Route('/{id}', name: 'update', methods: ['PUT'], requirements: ['id' => '\d+'])]
     #[OA\Put(summary: 'Update device', description: 'Update device name or configuration')]
-    public function update(int $id, Request $request, #[CurrentUser] User $user): JsonResponse
+    public function update(int $id, #[MapRequestPayload] DeviceUpdateDto $dto, #[CurrentUser] User $user): JsonResponse
     {
         $device = $this->deviceRepository->find($id);
 
@@ -130,23 +114,21 @@ class DeviceController extends AbstractController
             return $this->notFoundResponse('Device not found');
         }
 
-        $data = json_decode($request->getContent(), true);
-
-        if (isset($data['name'])) {
-            $device->setName($data['name']);
+        if ($dto->name !== null) {
+            $device->setName($dto->name);
         }
-        if (isset($data['reporting_interval'])) {
-            $device->setReportingInterval((int)$data['reporting_interval']);
+        if ($dto->reporting_interval !== null) {
+            $device->setReportingInterval($dto->reporting_interval);
         }
-        if (isset($data['config'])) {
-            $device->setConfig($data['config']);
+        if ($dto->config !== null) {
+            $device->setConfig($dto->config);
         }
 
         $this->entityManager->flush();
 
-        return $this->successResponse([
-            'device' => $this->serializeDevice($device),
-        ]);
+        $data = $this->serializer->normalize($device, null, ['groups' => ['device:read', 'device:config']]);
+
+        return $this->successResponse(['device' => $data]);
     }
 
     #[Route('/{id}', name: 'delete', methods: ['DELETE'], requirements: ['id' => '\d+'])]
@@ -193,6 +175,7 @@ class DeviceController extends AbstractController
             return $this->notFoundResponse('Device not found');
         }
 
+        // TODO: Use serializer for pins too
         $pins = [];
         foreach ($device->getPins() as $pin) {
             $pins[] = [
@@ -303,14 +286,14 @@ class DeviceController extends AbstractController
 
         $sensor = $this->provisioningService->createSensorFromPin($pin);
 
-        return $this->successResponse([
+        return $this->createdResponse([
             'sensor' => [
                 'id' => $sensor->getId(),
                 'unique_id' => $sensor->getUniqueId(),
                 'name' => $sensor->getName(),
                 'data_types' => $sensor->getDataTypes(),
             ],
-        ], Response::HTTP_CREATED);
+        ]);
     }
 
     #[Route('/{id}/commands/config', name: 'send_config', methods: ['POST'], requirements: ['id' => '\d+'])]
@@ -400,46 +383,5 @@ class DeviceController extends AbstractController
         }
 
         return $this->successResponse(['sensor_types' => $types]);
-    }
-
-    private function serializeDevice(Device $device, bool $includePins = false): array
-    {
-        $data = [
-            'id' => $device->getId(),
-            'name' => $device->getName(),
-            'hardware_id' => $device->getHardwareId(),
-            'device_type' => $device->getDeviceType()->value,
-            'device_type_display' => $device->getDeviceType()->getDisplayName(),
-            'status' => $device->getStatus(),
-            'firmware_version' => $device->getFirmwareVersion(),
-            'mqtt_client_id' => $device->getMqttClientId(),
-            'reporting_interval' => $device->getReportingInterval(),
-            'ip_address' => $device->getIpAddress(),
-            'wifi_ssid' => $device->getWifiSsid(),
-            'wifi_rssi' => $device->getWifiRssi(),
-            'created_at' => $device->getCreatedAt()->format('c'),
-            'last_seen_at' => $device->getLastSeenAt()?->format('c'),
-            'provisioned_at' => $device->getProvisionedAt()?->format('c'),
-        ];
-
-        if ($includePins) {
-            $data['pins'] = [];
-            foreach ($device->getPins() as $pin) {
-                $data['pins'][] = [
-                    'id' => $pin->getId(),
-                    'pin' => $pin->getPinIdentifier(),
-                    'label' => $pin->getLabel(),
-                    'sensor_type' => $pin->getSensorType()?->value,
-                    'sensor_type_display' => $pin->getSensorType()?->getDisplayName(),
-                    'sensor_id' => $pin->getSensor()?->getUniqueId(),
-                    'enabled' => $pin->isEnabled(),
-                    'capabilities' => $pin->getCapabilities(),
-                    'data_types' => $pin->getDataTypes(),
-                ];
-            }
-            $data['config'] = $device->getConfig();
-        }
-
-        return $data;
     }
 }

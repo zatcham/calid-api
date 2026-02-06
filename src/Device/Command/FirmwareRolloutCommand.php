@@ -9,6 +9,7 @@ use App\Device\Repository\FirmwareReleaseRepository;
 use App\Device\Service\DeviceCommandService;
 use App\Device\Service\FirmwareService;
 use Doctrine\ORM\EntityManagerInterface;
+use PhpMqtt\Client\MqttClient;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -27,6 +28,7 @@ class FirmwareRolloutCommand extends Command
         private readonly FirmwareService $firmwareService,
         private readonly EntityManagerInterface $entityManager,
         private readonly LoggerInterface $logger,
+        private readonly ?MqttClient $mqttClient = null,
     ) {
         parent::__construct();
     }
@@ -65,9 +67,16 @@ class FirmwareRolloutCommand extends Command
                 $version
             );
 
+            $topic = sprintf('devices/%s/commands', $device->getMqttClientId());
+            $json = json_encode($payload, JSON_THROW_ON_ERROR);
+            if ($this->mqttClient) {
+                $this->mqttClient->publish($topic, $json);
+            }
+
             $this->logger->info('Firmware update command queued', [
                 'device' => $device->getMqttClientId(),
                 'version' => $version,
+                'topic' => $topic,
             ]);
 
             $device->setOtaStatus('in_progress');
