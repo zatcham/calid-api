@@ -20,22 +20,46 @@ class InfluxQueryBuilder
     ) {}
 
     /**
+     * Sanitizes a string for safe use in Flux queries.
+     * Escapes special characters that could be used for injection.
+     */
+    private function sanitizeFluxString(string $value): string
+    {
+        // Escape backslashes first, then double quotes
+        $escaped = str_replace('\\', '\\\\', $value);
+        $escaped = str_replace('"', '\\"', $escaped);
+        // Remove any control characters
+        $escaped = preg_replace('/[\x00-\x1F\x7F]/', '', $escaped);
+        return $escaped;
+    }
+
+    /**
+     * Sanitizes an array of IDs for use in Flux queries.
+     * Returns a properly formatted Flux array string.
+     */
+    private function sanitizeIdArray(array $ids): string
+    {
+        $sanitized = array_map(fn($id) => '"' . $this->sanitizeFluxString((string)$id) . '"', $ids);
+        return '[' . implode(', ', $sanitized) . ']';
+    }
+
+    /**
      * Builds a generic time-series query from a DTO.
      */
     public function buildQuery(SensorDataQuery $queryDto): string
     {
-        $sensorIdsArray = json_encode($queryDto->sensorIds);
+        $sensorIdsArray = $this->sanitizeIdArray($queryDto->sensorIds);
 
         $query = sprintf(
             'from(bucket: "%s") |> range(start: %s, stop: %s) |> filter(fn: (r) => r._measurement == "sensorData" and contains(value: r.sensor_id, set: %s))',
-            $this->influxDbBucket,
+            $this->sanitizeFluxString($this->influxDbBucket),
             $queryDto->startDate->format(\DateTime::RFC3339),
             $queryDto->endDate->format(\DateTime::RFC3339),
             $sensorIdsArray
         );
 
         if (!empty($queryDto->dataTypes)) {
-            $fluxDataTypesArray = json_encode($queryDto->dataTypes);
+            $fluxDataTypesArray = $this->sanitizeIdArray($queryDto->dataTypes);
             $query .= sprintf(' |> filter(fn: (r) => contains(value: r.data_type, set: %s))', $fluxDataTypesArray);
         }
 
@@ -49,8 +73,8 @@ class InfluxQueryBuilder
     {
         return sprintf(
             'from(bucket: "%s") |> range(start: -30d) |> filter(fn: (r) => r._measurement == "sensorData" and r.sensor_id == "%s") |> last()',
-            $this->influxDbBucket,
-            $sensor->getId()
+            $this->sanitizeFluxString($this->influxDbBucket),
+            $this->sanitizeFluxString((string)$sensor->getId())
         );
     }
 
@@ -64,8 +88,8 @@ class InfluxQueryBuilder
             return ''; // Return empty query if no sensors are configured for averages
         }
 
-        $sensorIds = array_map(fn(Sensor $sensor) => $sensor->getId(), $sensors);
-        $sensorIdsArray = json_encode($sensorIds);
+        $sensorIds = array_map(fn(Sensor $sensor) => (string)$sensor->getId(), $sensors);
+        $sensorIdsArray = $this->sanitizeIdArray($sensorIds);
 
         return sprintf(
             'from(bucket: "%s")
@@ -77,9 +101,9 @@ class InfluxQueryBuilder
                 |> group(columns: ["_time"])
                 |> mean()
                 |> yield(name: "mean")',
-            $this->influxDbBucket,
+            $this->sanitizeFluxString($this->influxDbBucket),
             $sensorIdsArray,
-            htmlspecialchars($dataType, ENT_QUOTES, 'UTF-8')
+            $this->sanitizeFluxString($dataType)
         );
     }
 
