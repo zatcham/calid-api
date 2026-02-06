@@ -3,6 +3,8 @@
 namespace App\User\Controller;
 
 use App\User\Entity\UserAddress;
+use App\User\Dto\UserAddressDto;
+use App\User\Dto\UserInfoDto;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -10,6 +12,7 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
+use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
 use OpenApi\Attributes as OA;
 
 /**
@@ -74,67 +77,39 @@ class UserInfoController extends AbstractController
 
     /**
      * Set user's address
-     * @param Request $request
+     * @param UserAddressDto $addressDto
      * @param EntityManagerInterface $em
      * @return Response
      */
     #[Route('/address', name: 'address.set', methods: ['POST'])]
     #[OA\Post(description: 'Set user address', summary: 'Set user address')]
-    public function setAddress(Request $request, EntityManagerInterface $em): Response {
+    public function setAddress(#[MapRequestPayload] UserAddressDto $addressDto, EntityManagerInterface $em): Response {
         $user = $this->getUser();
         if (!$user) {
             return new JsonResponse(['message' => 'Not authorized'], 403);
         }
-        $data = json_decode($request->getContent(), true);
-
-        if (json_last_error() !== JSON_ERROR_NONE) {
-            return new JsonResponse(['message' => 'Invalid JSON data'], 400);
-        }
-
-        if (!is_array($data)) {
-            return new JsonResponse(['message' => 'Invalid array'], 400);
-        }
-
-        if(!isset($data['address_line'], $data['city'], $data['country'], $data['post_code'], $data['county'])) {
-            return new JsonResponse(['message' => 'Missing required fields', 'data' => $data], 400);
-        }
 
         // Check if user already has an address, otherwise make them one
         $address = $user->getAddress();
-        if ($address) {
-            $address->setAddressLine($data['address_line']);
-            if (isset($data['address_line_2'])) {
-                $address->setAddressLine2($data['address_line_2']);
-            }
-            $address->setCity($data['city']);
-            $address->setCountry($data['country']);
-            $address->setCounty($data['county']);
-            $address->setPostCode($data['post_code']);
-            if (isset($data['company_name'])) {
-                $address->setCompanyName($data['company_name']);
-                if (isset($data['vat_number'])) {
-                    $address->setVatNumber($data['vat_number']);
-                }
-            }
+        if (!$address) {
+            $address = new UserAddress();
             $user->setAddress($address);
-        } else {
-            $userAddress = new UserAddress();
-            $userAddress->setAddressLine($data['address_line']);
-            if (isset($data['address_line_2'])) {
-                $userAddress->setAddressLine2($data['address_line_2']);
-            }
-            $userAddress->setCity($data['city']);
-            $userAddress->setCountry($data['country']);
-            $userAddress->setCounty($data['county']);
-            $userAddress->setPostCode($data['post_code']);
-            if (isset($data['company_name'])) {
-                $userAddress->setCompanyName($data['company_name']);
-                if (isset($data['vat_number'])) {
-                    $userAddress->setVatNumber($data['vat_number']);
-                }
-            }
-            $user->setAddress($userAddress);
         }
+
+        $address->setAddressLine($addressDto->address_line);
+        $address->setAddressLine2($addressDto->address_line_2);
+        $address->setCity($addressDto->city);
+        $address->setCountry($addressDto->country);
+        $address->setCounty($addressDto->county);
+        $address->setPostCode($addressDto->post_code);
+        
+        if ($addressDto->company_name) {
+            $address->setCompanyName($addressDto->company_name);
+        }
+        if ($addressDto->vat_number) {
+            $address->setVatNumber($addressDto->vat_number);
+        }
+
         $em->persist($user);
         $em->flush();
         return new JsonResponse(['message' => 'Address set'], 200);
@@ -142,27 +117,28 @@ class UserInfoController extends AbstractController
 
     /**
      * Set user's info
-     * @param Request $request
+     * @param UserInfoDto $userInfoDto
      * @param EntityManagerInterface $em
      * @return JsonResponse
      */
     #[Route('', name: 'info.set', methods: ['POST'])]
     #[OA\Post(description: 'Set user info', summary: 'Set user info')]
-    public function setUserInfo(Request $request, EntityManagerInterface $em) : JsonResponse {
+    public function setUserInfo(#[MapRequestPayload] UserInfoDto $userInfoDto, EntityManagerInterface $em) : JsonResponse {
         $user = $this->getUser();
         if (!$user) {
             return new JsonResponse(['message' => 'Not authorized'], 403);
         }
-        $data = json_decode($request->getContent(), true);
-        if (isset($data['first_name'])) {
-            $user->setFirstName($data['first_name']);
+        
+        if ($userInfoDto->first_name) {
+            $user->setFirstName($userInfoDto->first_name);
         }
-        if (isset($data['last_name'])) {
-            $user->setLastName($data['last_name']);
+        if ($userInfoDto->last_name) {
+            $user->setLastName($userInfoDto->last_name);
         }
-        if (isset($data['email'])) {
-            $user->setEmail($data['email']);
+        if ($userInfoDto->email) {
+            $user->setEmail($userInfoDto->email);
         }
+        
         $em->persist($user);
         $em->flush();
         return new JsonResponse(['message' => 'User info updated'], 200);
