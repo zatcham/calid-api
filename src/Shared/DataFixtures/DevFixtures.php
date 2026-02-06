@@ -467,7 +467,6 @@ class DevFixtures extends Fixture implements FixtureGroupInterface
                 $pin = new DevicePin();
                 $pin->setDevice($device);
                 $pin->setPinIdentifier($pinData['pin']);
-                $pin->setPinType($pinData['type']);
                 $pin->setCapabilities($pinData['capabilities']);
                 $pin->setEnabled(true);
                 $device->addPin($pin);

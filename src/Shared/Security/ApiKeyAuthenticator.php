@@ -50,7 +50,7 @@ class ApiKeyAuthenticator extends AbstractAuthenticator
 
         return new SelfValidatingPassport(new UserBadge($user->getUserIdentifier(), function ($identifier) {
             return $this->userProvider->loadUserByIdentifier($identifier);
-        }));
+        }, fn (UserInterface $loaded) => $this->markUsage($apiKeyEntity)));
     }
 
     public function onAuthenticationSuccess(Request $request, $token, string $firewallName): ?Response
@@ -61,5 +61,12 @@ class ApiKeyAuthenticator extends AbstractAuthenticator
     public function onAuthenticationFailure(Request $request, AuthenticationException $exception): JsonResponse
     {
         return new JsonResponse(['error' => $exception->getMessage()], Response::HTTP_UNAUTHORIZED);
+    }
+
+    private function markUsage($apiKeyEntity): void
+    {
+        $apiKeyEntity->setLastUsedAt(new \DateTimeImmutable());
+        $apiKeyEntity->incrementUsageCount();
+        $this->repository->getEntityManager()->flush();
     }
 }

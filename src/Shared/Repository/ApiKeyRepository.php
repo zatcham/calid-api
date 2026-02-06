@@ -7,6 +7,7 @@ namespace App\Shared\Repository;
 use App\Shared\Entity\ApiKey;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
+use Doctrine\ORM\EntityManagerInterface;
 
 /**
  * @extends ServiceEntityRepository<ApiKey>
@@ -26,5 +27,10 @@ class ApiKeyRepository extends ServiceEntityRepository
             ->setParameter('key', $key)
             ->getQuery()
             ->getOneOrNullResult();
+    }
+
+    public function getEntityManager(): EntityManagerInterface
+    {
+        return parent::getEntityManager();
     }
 }

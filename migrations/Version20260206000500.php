@@ -34,6 +34,8 @@ final class Version20260206000500 extends AbstractMigration
             scopes JSON DEFAULT NULL,
             created_at DATETIME NOT NULL COMMENT \'(DC2Type:datetime_immutable)\',
             expires_at DATETIME DEFAULT NULL COMMENT \'(DC2Type:datetime_immutable)\',
+            last_used_at DATETIME DEFAULT NULL COMMENT \'(DC2Type:datetime_immutable)\',
+            usage_count INT NOT NULL DEFAULT 0,
             active TINYINT(1) NOT NULL,
             metadata JSON DEFAULT NULL,
             INDEX idx_api_key_user (user_id),

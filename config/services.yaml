@@ -86,7 +86,7 @@ services:
         tags: ['doctrine.repository_service']
     App\Shared\Security\ApiKeyAuthenticator:
         arguments:
-            $userProvider: '@security.user_provider.concrete.app_user_provider'
+            $userProvider: '@security.user.provider.concrete.app_user_provider'
     App\Notification\Service\TelegramEnrollmentService:
         arguments:
             $telegramBotUsername: '%env(resolve:TELEGRAM_BOT_USERNAME)%'
@@ -112,6 +112,9 @@ services:
         arguments:
             $firmwareUploadDir: '%kernel.project_dir%/var/firmware'
             $urlResolver: '@App\Device\Service\FirmwareUrlResolver'
+    App\Device\Service\FirmwareUrlResolver:
+        arguments:
+            $publicFirmwareBaseUrl: '%env(default::FIRMWARE_BASE_URL)%'
     App\Shared\Service\DataAggregationService: ~
     App\Device\Command\FirmwareRolloutCommand: ~
     App\Device\Command\FirmwareRollbackCommand: ~
@@ -123,6 +126,7 @@ services:
             - '%env(int:MQTT_PORT)%'
             - '%env(MQTT_CLIENT_ID)%'
             - '@PhpMqtt\Client\ConnectionSettings'
+    PhpMqtt\Client\MqttClient: '@app.mqtt.client'
     PhpMqtt\Client\ConnectionSettings:
         class: PhpMqtt\Client\ConnectionSettings
         factory: ['PhpMqtt\Client\ConnectionSettings', 'fromArray']
@@ -218,8 +222,3 @@ services:
     # App\Shared\Realtime\RedisRealtimeHub:
     #     arguments:
     #         $redis: '@snc_redis.default'
-
-    # Device/Firmware Services
-    App\Device\Service\FirmwareUrlResolver:
-        arguments:
-            $publicFirmwareBaseUrl: '%env(default::FIRMWARE_BASE_URL)%'

@@ -40,6 +40,12 @@ class ApiKey
     #[ORM\Column(type: Types::JSON, nullable: true)]
     private ?array $metadata = null;
 
+    #[ORM\Column(type: 'datetime_immutable', nullable: true)]
+    private ?\DateTimeImmutable $lastUsedAt = null;
+
+    #[ORM\Column(type: 'integer')]
+    private int $usageCount = 0;
+
     public function __construct()
     {
         $this->createdAt = new \DateTimeImmutable();
@@ -118,6 +124,28 @@ class ApiKey
     public function setMetadata(?array $metadata): self
     {
         $this->metadata = $metadata;
+        return $this;
+    }
+
+    public function getLastUsedAt(): ?\DateTimeImmutable
+    {
+        return $this->lastUsedAt;
+    }
+
+    public function setLastUsedAt(?\DateTimeImmutable $lastUsedAt): self
+    {
+        $this->lastUsedAt = $lastUsedAt;
+        return $this;
+    }
+
+    public function getUsageCount(): int
+    {
+        return $this->usageCount;
+    }
+
+    public function incrementUsageCount(): self
+    {
+        $this->usageCount++;
         return $this;
     }
 }
