@@ -18,7 +18,7 @@ class DataPruneService
         $this->entityManager = $entityManager;
     }
 
-    public function pruneData(): void
+    public function pruneData(?string $dataType = null): void
     {
         $users = $this->entityManager->getRepository(User::class)->findAll();
 
@@ -34,15 +34,17 @@ class DataPruneService
             $sensors = $this->entityManager->getRepository(Sensor::class)->findBy(['user' => $user]);
 
             foreach ($sensors as $sensor) {
-                $sensorId = $sensor->getId();
+                $sensorId = $sensor->getUniqueId();
+                $filterDataType = $dataType ? sprintf(' and r.data_type == "%s"', $dataType) : '';
                 $fluxQuery = sprintf(
                     'from(bucket: "%s")
                      |> range(start: 0)
-                     |> filter(fn: (r) => r._time < time(v: "%s") and r.sensor_id == "%s")
+                     |> filter(fn: (r) => r._time < time(v: "%s") and r.sensor_id == "%s"%s)
                      |> drop(columns: ["_value"])',
                     $_ENV['INFLUXDB_BUCKET'],
                     $deleteBefore,
-                    $sensorId
+                    $sensorId,
+                    $filterDataType
                 );
 
                 $this->influxDBService->queryData($fluxQuery);

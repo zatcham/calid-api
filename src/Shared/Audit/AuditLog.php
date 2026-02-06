@@ -58,16 +58,31 @@ class AuditLog
         return $this->id;
     }
 
+    public function getEntityClass(): string
+    {
+        return $this->entityClass;
+    }
+
     public function setEntityClass(string $entityClass): self
     {
         $this->entityClass = $entityClass;
         return $this;
     }
 
+    public function getEntityId(): string
+    {
+        return $this->entityId;
+    }
+
     public function setEntityId(string $entityId): self
     {
         $this->entityId = $entityId;
         return $this;
+    }
+
+    public function getEventType(): string
+    {
+        return $this->eventType;
     }
 
     public function setEventType(string $eventType): self
@@ -88,10 +103,20 @@ class AuditLog
         return $this;
     }
 
+    public function getChanges(): ?array
+    {
+        return $this->changes;
+    }
+
     public function setMetadata(?array $metadata): self
     {
         $this->metadata = $metadata;
         return $this;
+    }
+
+    public function getMetadata(): ?array
+    {
+        return $this->metadata;
     }
 
     public function getCreatedAt(): \DateTimeImmutable

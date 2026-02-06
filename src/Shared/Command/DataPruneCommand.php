@@ -11,7 +11,7 @@ use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
-#[AsCommand(name: 'app:data-prune', description: 'Prune data from InfluxDB based on user plans')]
+#[AsCommand(name: 'app:data-prune', description: 'Prune data from InfluxDB based on user plans or data types')]
 class DataPruneCommand extends Command
 {
 
@@ -27,7 +27,8 @@ class DataPruneCommand extends Command
     protected function configure()
     {
         $this
-            ->setDescription('Prunes old data from InfluxDB based on user plans.');
+            ->setDescription('Prunes old data from InfluxDB based on user plans.')
+            ->addOption('data-type', null, \Symfony\Component\Console\Input\InputOption::VALUE_REQUIRED, 'Prune only a specific data type');
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
@@ -35,7 +36,8 @@ class DataPruneCommand extends Command
         $io = new SymfonyStyle($input, $output);
 
 
-        $this->pruneService->pruneData();
+        $dataType = $input->getOption('data-type') ?: null;
+        $this->pruneService->pruneData($dataType);
 
         $io->success('Data pruning completed successfully.');
 
