@@ -1,5 +1,6 @@
 <?php
-// src/Repository/SensorAlertConditionRepository.php
+
+declare(strict_types=1);
 
 namespace App\Alerts\Repository;
 
