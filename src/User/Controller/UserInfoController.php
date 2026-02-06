@@ -1,10 +1,13 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\User\Controller;
 
 use App\User\Entity\UserAddress;
 use App\User\Dto\UserAddressDto;
 use App\User\Dto\UserInfoDto;
+use App\Shared\Response\ApiResponseTrait;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -24,6 +27,8 @@ use OpenApi\Attributes as OA;
 #[OA\Tag(name: 'User - Info', description: 'Endpoints for retrieving user info')]
 class UserInfoController extends AbstractController
 {
+    use ApiResponseTrait;
+
     /**
      * Get user's info
      * @return Response
@@ -35,7 +40,7 @@ class UserInfoController extends AbstractController
         $user = $this->getUser();
 
         if (!$user) {
-            return new JsonResponse(['message' => 'Not authorized'], 403);
+            return $this->unauthorizedResponse('Not authorized');
         }
 
         $userArray = array();
@@ -45,7 +50,8 @@ class UserInfoController extends AbstractController
         $userArray['roles'] = $user->getRoles();
         $userArray['email'] = $user->getEmail();
         $userArray['plan'] = $user->getPlan();
-        return new JsonResponse($userArray, 200);
+        
+        return $this->successResponse($userArray);
     }
 
     /**
@@ -58,10 +64,10 @@ class UserInfoController extends AbstractController
     public function getAddress(Request $request): JsonResponse {
         $user = $this->getUser();
         if (!$user) {
-            return new JsonResponse(['message' => 'Not authorized'], 403);
+            return $this->unauthorizedResponse('Not authorized');
         }
         if (!$user->getAddress()) {
-            return new JsonResponse(['message' => 'No address found'], 404);
+            return $this->notFoundResponse('No address found');
         }
 
         $userAddressArray = array();
@@ -72,7 +78,7 @@ class UserInfoController extends AbstractController
         $userAddressArray['county'] = $user->getAddress()->getCounty();
         $userAddressArray['post_code'] = $user->getAddress()->getPostCode();
 
-        return new JsonResponse($userAddressArray, 200);
+        return $this->successResponse($userAddressArray);
     }
 
     /**
@@ -86,7 +92,7 @@ class UserInfoController extends AbstractController
     public function setAddress(#[MapRequestPayload] UserAddressDto $addressDto, EntityManagerInterface $em): Response {
         $user = $this->getUser();
         if (!$user) {
-            return new JsonResponse(['message' => 'Not authorized'], 403);
+            return $this->unauthorizedResponse('Not authorized');
         }
 
         // Check if user already has an address, otherwise make them one
@@ -112,7 +118,7 @@ class UserInfoController extends AbstractController
 
         $em->persist($user);
         $em->flush();
-        return new JsonResponse(['message' => 'Address set'], 200);
+        return $this->successResponse(['message' => 'Address set']);
     }
 
     /**
@@ -126,7 +132,7 @@ class UserInfoController extends AbstractController
     public function setUserInfo(#[MapRequestPayload] UserInfoDto $userInfoDto, EntityManagerInterface $em) : JsonResponse {
         $user = $this->getUser();
         if (!$user) {
-            return new JsonResponse(['message' => 'Not authorized'], 403);
+            return $this->unauthorizedResponse('Not authorized');
         }
         
         if ($userInfoDto->first_name) {
@@ -141,6 +147,6 @@ class UserInfoController extends AbstractController
         
         $em->persist($user);
         $em->flush();
-        return new JsonResponse(['message' => 'User info updated'], 200);
+        return $this->successResponse(['message' => 'User info updated']);
     }
 }
