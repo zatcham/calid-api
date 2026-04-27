@@ -1,0 +1,107 @@
+name: Tests
+
+on:
+  push:
+    branches: ["*"]
+  pull_request:
+    branches: ["*"]
+
+jobs:
+  tests:
+    name: PHP Tests
+    runs-on: ubuntu-latest
+
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: calidapi_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.2"
+          extensions: mbstring, xml, ctype, iconv, intl, pdo_mysql, dom, filter, gd, json, pcntl
+          coverage: xdebug
+          tools: composer:v2
+
+      - name: Get Composer cache directory
+        id: composer-cache
+        run: echo "dir=$(composer config cache-files-dir)" >> $GITHUB_OUTPUT
+
+      - name: Cache Composer dependencies
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: ${{ runner.os }}-composer-${{ hashFiles('**/composer.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-composer-
+
+      - name: Install dependencies
+        run: composer install --prefer-dist --no-progress --no-interaction
+
+      - name: Create .env.test.local
+        run: |
+          echo "APP_ENV=test" >> .env.test.local
+          echo "APP_SECRET=testsecret123456789" >> .env.test.local
+          echo "DATABASE_URL=mysql://root:root@127.0.0.1:3306/calidapi_test?serverVersion=8.0&charset=utf8mb4" >> .env.test.local
+          echo "MESSENGER_TRANSPORT_DSN=sync://" >> .env.test.local
+          echo "JWT_PASSPHRASE=testpassphrase" >> .env.test.local
+          echo "CORS_ALLOW_ORIGIN='^https?://localhost(:[0-9]+)?$'" >> .env.test.local
+          echo "INFLUXDB_URL=https://localhost" >> .env.test.local
+          echo "INFLUXDB_TOKEN=test" >> .env.test.local
+          echo "INFLUXDB_BUCKET=test" >> .env.test.local
+          echo "INFLUXDB_ORG=test" >> .env.test.local
+          echo "IPINFO_API_KEY=test" >> .env.test.local
+          echo "VUE_APP_URL=http://localhost:8080" >> .env.test.local
+          echo "S3_URL=http://localhost" >> .env.test.local
+          echo "S3_ACCESS_KEY_ID=test" >> .env.test.local
+          echo "S3_SECRET_ACCESS_KEY=test" >> .env.test.local
+          echo "S3_REGION=us-east-1" >> .env.test.local
+          echo "S3_BUCKET=test" >> .env.test.local
+          echo "LOCK_DSN=flock" >> .env.test.local
+          echo "TELEGRAM_DSN=telegram://test:test@default?channel=test" >> .env.test.local
+          echo "TELEGRAM_BOT_TOKEN=test:test" >> .env.test.local
+          echo "TELEGRAM_BOT_USERNAME=TestBot" >> .env.test.local
+          echo "TELEGRAM_WEBHOOK_SECRET=testsecret" >> .env.test.local
+          echo "MQTT_HOST=localhost" >> .env.test.local
+          echo "MQTT_PORT=1883" >> .env.test.local
+          echo "MQTT_USERNAME=test" >> .env.test.local
+          echo "MQTT_PASSWORD=test" >> .env.test.local
+          echo "MQTT_CLIENT_ID=test" >> .env.test.local
+          echo "WEBAUTHN_RP_ID=localhost" >> .env.test.local
+          echo "MAILER_DSN=null://null" >> .env.test.local
+
+      - name: Generate JWT keys
+        run: |
+          mkdir -p config/jwt
+          openssl genpkey -out config/jwt/private.pem -aes256 -algorithm rsa -pkeyopt rsa_keygen_bits:4096 -pass pass:testpassphrase
+          openssl pkey -in config/jwt/private.pem -out config/jwt/public.pem -pubout -passin pass:testpassphrase
+
+      - name: Create database schema
+        run: |
+          php bin/console doctrine:database:create --env=test --if-not-exists
+          php bin/console doctrine:migrations:migrate --env=test --no-interaction
+
+      - name: Run PHPUnit tests
+        run: vendor/bin/phpunit --testdox
+
+      - name: Upload test results
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phpunit-logs
+          path: var/log/test.log
+          retention-days: 7
