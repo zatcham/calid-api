@@ -1,0 +1,89 @@
+# EMQX Helm values - portable across K3s, DO, GCP
+# Install: helm install emqx emqx/emqx -f emqx-values.yaml -n mqtt --create-namespace
+
+replicaCount: 2  # Start with 2 for HA, scale up as needed
+
+image:
+  repository: emqx/emqx
+  tag: "5.5"
+
+# Resource limits - adjust based on your K3s node capacity
+resources:
+  requests:
+    memory: "256Mi"
+    cpu: "250m"
+  limits:
+    memory: "512Mi"
+    cpu: "500m"
+
+# Persistence for session data
+persistence:
+  enabled: true
+  size: 1Gi
+  storageClassName: ""  # Uses default; set to "local-path" for K3s
+
+# Service configuration
+service:
+  type: LoadBalancer  # Works with MetalLB on K3s, native LB on DO/GCP
+  mqtt: 1883
+  mqttssl: 8883
+  ws: 8083
+  wss: 8084
+  dashboard: 18083
+  # For K3s without LoadBalancer, use NodePort:
+  # type: NodePort
+  # nodePorts:
+  #   mqtt: 31883
+  #   mqttssl: 31884
+
+# EMQX Configuration
+emqxConfig:
+  # Cluster discovery
+  EMQX_CLUSTER__DISCOVERY_STRATEGY: dns
+  EMQX_CLUSTER__DNS__RESOLVER: dns
+  EMQX_CLUSTER__DNS__RECORD_TYPE: srv
+  
+  # Authentication - require username/password
+  EMQX_AUTHENTICATION__1__MECHANISM: password_based
+  EMQX_AUTHENTICATION__1__BACKEND: built_in_database
+  EMQX_AUTHENTICATION__1__ENABLE: "true"
+  
+  # Dashboard admin (change in production!)
+  EMQX_DASHBOARD__DEFAULT_USERNAME: admin
+  EMQX_DASHBOARD__DEFAULT_PASSWORD: "${EMQX_DASHBOARD_PASSWORD}"
+  
+  # Limits
+  EMQX_MQTT__MAX_PACKET_SIZE: "1MB"
+  EMQX_MQTT__MAX_CLIENTID_LEN: "256"
+  EMQX_MQTT__MAX_TOPIC_LEVELS: "128"
+  
+  # Session settings
+  EMQX_MQTT__SESSION_EXPIRY_INTERVAL: "2h"
+  EMQX_MQTT__MAX_INFLIGHT: "32"
+
+# TLS - enable for production
+ssl:
+  enabled: false  # Enable when you have certs
+  # certManager:
+  #   enabled: true
+  #   issuerName: letsencrypt-prod
+
+# Metrics for monitoring/autoscaling
+metrics:
+  enabled: true
+
+# Pod disruption budget for HA
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+
+# Affinity - spread across nodes
+affinity:
+  podAntiAffinity:
+    preferredDuringSchedulingIgnoredDuringExecution:
+    - weight: 100
+      podAffinityTerm:
+        labelSelector:
+          matchLabels:
+            app.kubernetes.io/name: emqx
+        topologyKey: kubernetes.io/hostname
