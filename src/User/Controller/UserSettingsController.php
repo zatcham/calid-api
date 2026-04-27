@@ -49,7 +49,7 @@ class UserSettingsController extends AbstractController
             'notify_by_push' => $userSettings->isNotifyAlertsByPush() ?? false,
             'get_started_shown' => $userSettings->isGetStartedShown() ?? false,
         ];
-        return new JsonResponse($data, 200);
+        return $this->successResponse($data);
     }
 
     /**
@@ -103,10 +103,10 @@ class UserSettingsController extends AbstractController
         if ($changesMade) {
             $em->persist($userSettings);
             $em->flush();
-            return new JsonResponse(['message' => 'User settings updated'], Response::HTTP_OK);
+            return $this->successResponse(['message' => 'User settings updated']);
         }
 
-        return new JsonResponse(['message' => 'No user settings to change'], Response::HTTP_NOT_MODIFIED);
+        return $this->successResponse(['message' => 'No changes made to user settings'], Response::HTTP_NOT_MODIFIED);
     }
 
 }

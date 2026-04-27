@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Auth\Controller;
 
 use App\Auth\Service\PasskeyService;
@@ -33,7 +35,8 @@ class PasskeyController extends AbstractController
         private readonly SerializerInterface $serializer,
     ) {}
 
-    #[Route('s', name: 'list', methods: ['GET'])]
+    #[Route('/list', name: 'list', methods: ['GET'])]
+    #[Route('s', name: 'list.alias', methods: ['GET'])]
     #[IsGranted('IS_AUTHENTICATED_FULLY')]
     #[OA\Get(
         summary: 'List passkeys',

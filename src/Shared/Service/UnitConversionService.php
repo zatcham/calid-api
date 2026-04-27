@@ -1,4 +1,6 @@
 <?php
+
+declare(strict_types=1);
 // src/Shared/Service/UnitConversionService.php
 
 namespace App\Shared\Service;

@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Sensor\Resolver;
 
 use App\Sensor\DTO\SensorDataQuery;

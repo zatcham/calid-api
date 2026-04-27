@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Auth\Service;
 
 use App\Auth\Entity\UserPasskey;
@@ -86,9 +88,10 @@ class PasskeyService
         // Store in cache with unique token for stateless verification
         $challengeToken = bin2hex(random_bytes(32));
         $cacheKey = 'webauthn_reg_' . $challengeToken;
-        $this->cache->get($cacheKey, function() use ($options, $user) {
+        $serializer = $this->createSerializer();
+        $this->cache->get($cacheKey, function() use ($options, $user, $serializer) {
             return [
-                'options' => serialize($options),
+                'options' => $serializer->serialize($options, 'json'),
                 'user_id' => $user->getId(),
                 'expires' => time() + self::CACHE_TTL,
             ];
@@ -133,7 +136,7 @@ class PasskeyService
         }
 
         /** @var PublicKeyCredentialCreationOptions $options */
-        $options = unserialize($cached['options'], false);
+        $options = $serializer->deserialize($cached['options'], PublicKeyCredentialCreationOptions::class, 'json');
         
         // Delete from cache
         $this->cache->delete($cacheKey);
@@ -154,7 +157,7 @@ class PasskeyService
         $passkey = new UserPasskey();
         $passkey->setUser($user);
         $passkey->setCredentialId(base64_encode($publicKeyCredentialSource->publicKeyCredentialId));
-        $passkey->setPublicKeyCredentialSource(serialize($publicKeyCredentialSource));
+        $passkey->setPublicKeyCredentialSource($serializer->serialize($publicKeyCredentialSource, 'json'));
         $passkey->setName($name);
         $passkey->setSignCount($publicKeyCredentialSource->counter);
         $passkey->setAaguid($publicKeyCredentialSource->aaguid->toHex());
@@ -196,9 +199,10 @@ class PasskeyService
         // Store in cache with unique token for stateless verification
         $challengeToken = bin2hex(random_bytes(32));
         $cacheKey = 'webauthn_auth_' . $challengeToken;
-        $this->cache->get($cacheKey, function() use ($options) {
+        $serializer = $this->createSerializer();
+        $this->cache->get($cacheKey, function() use ($options, $serializer) {
             return [
-                'options' => serialize($options),
+                'options' => $serializer->serialize($options, 'json'),
                 'expires' => time() + self::CACHE_TTL,
             ];
         });
@@ -238,21 +242,21 @@ class PasskeyService
         }
 
         /** @var PublicKeyCredentialRequestOptions $options */
-        $options = unserialize($cached['options'], false);
-        
+        $options = $serializer->deserialize($cached['options'], PublicKeyCredentialRequestOptions::class, 'json');
+
         // Delete from cache
         $this->cache->delete($cacheKey);
 
         // Find the passkey
         $credentialId = base64_encode($credential->rawId);
         $passkey = $this->passkeyRepository->findByCredentialId($credentialId);
-        
+
         if (!$passkey) {
             throw new \RuntimeException('Unknown credential');
         }
 
         /** @var PublicKeyCredentialSource $publicKeyCredentialSource */
-        $publicKeyCredentialSource = unserialize($passkey->getPublicKeyCredentialSource(), false);
+        $publicKeyCredentialSource = $serializer->deserialize($passkey->getPublicKeyCredentialSource(), PublicKeyCredentialSource::class, 'json');
 
         // Validate the response
         $ceremonyStepManagerFactory = new CeremonyStepManagerFactory();
@@ -271,7 +275,7 @@ class PasskeyService
         // Update passkey metadata
         $passkey->setSignCount($publicKeyCredentialSource->counter);
         $passkey->setLastUsedAt(new \DateTimeImmutable());
-        $passkey->setPublicKeyCredentialSource(serialize($publicKeyCredentialSource));
+        $passkey->setPublicKeyCredentialSource($serializer->serialize($publicKeyCredentialSource, 'json'));
         $this->entityManager->flush();
 
         return $passkey->getUser();

@@ -1,4 +1,6 @@
 <?php
+
+declare(strict_types=1);
 // src/Validator/UniqueTagNameValidator.php
 namespace App\Sensor\Validator;
 

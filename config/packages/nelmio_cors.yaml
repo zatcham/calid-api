@@ -3,17 +3,18 @@ nelmio_cors:
         origin_regex: true
         allow_origin: ['%env(CORS_ALLOW_ORIGIN)%']
         allow_methods: ['GET', 'OPTIONS', 'POST', 'PUT', 'PATCH', 'DELETE']
-        allow_headers: ['Content-Type', 'Authorization']
-        expose_headers: ['Link']
+        allow_headers: ['Content-Type', 'Authorization', 'X-Requested-With', 'X-Api-Key', 'Accept']
+        expose_headers: ['Link', 'X-Request-Id']
         max_age: 3600
+        allow_credentials: true
     paths:
         '^/api/':
-            allow_origin: [ '*' ]
-            allow_headers: [ '*' ]
-            allow_methods: [ 'POST', 'PUT', 'GET', 'DELETE', 'OPTIONS' ]
+            allow_origin: ['%env(CORS_ALLOW_ORIGIN)%']
+            allow_headers: ['Content-Type', 'Authorization', 'X-Requested-With', 'X-Api-Key', 'Accept']
+            allow_methods: ['POST', 'PUT', 'GET', 'DELETE', 'PATCH', 'OPTIONS']
             max_age: 3600
         '^/login_check':
-            allow_origin: [ '*' ]
-            allow_headers: [ '*' ]
-            allow_methods: [ 'POST' ]
+            allow_origin: ['%env(CORS_ALLOW_ORIGIN)%']
+            allow_headers: ['Content-Type', 'Authorization', 'X-Requested-With']
+            allow_methods: ['POST', 'OPTIONS']
             max_age: 3600

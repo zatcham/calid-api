@@ -1,4 +1,6 @@
 <?php
+
+declare(strict_types=1);
 // src/Service/S3StorageService.php
 
 namespace App\Shared\Service;

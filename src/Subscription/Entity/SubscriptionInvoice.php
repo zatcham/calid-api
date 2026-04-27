@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Subscription\Entity;
 
 use App\Shared\Entity\Organisation;

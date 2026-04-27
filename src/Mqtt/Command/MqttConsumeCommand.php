@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Mqtt\Command;
 
 use App\Mqtt\Service\MqttSensorService;

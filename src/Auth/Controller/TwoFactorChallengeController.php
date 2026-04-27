@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Auth\Controller;
 
 use App\Auth\Entity\TwoFactorAuditLog;
@@ -10,6 +12,8 @@ use App\Auth\Service\RecoveryCodeService;
 use App\Auth\Service\TotpService;
 use App\Auth\Service\TrustedDeviceService;
 use App\Auth\Service\TwoFactorNotificationService;
+use App\Shared\Response\ApiErrorCode;
+use App\Shared\Response\ApiResponseTrait;
 use App\User\Entity\User;
 use App\User\Repository\UserRepository;
 use Doctrine\ORM\EntityManagerInterface;
@@ -23,6 +27,7 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 use Symfony\Component\RateLimiter\RateLimiterFactory;
+use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\Routing\Attribute\Route;
 use OpenApi\Attributes as OA;
 
@@ -35,6 +40,7 @@ use OpenApi\Attributes as OA;
 #[OA\Tag(name: 'Auth - 2FA Challenge', description: 'Endpoints for two-factor authentication during login')]
 class TwoFactorChallengeController extends AbstractController
 {
+    use ApiResponseTrait;
     public function __construct(
         private readonly TotpService $totpService,
         private readonly RecoveryCodeService $recoveryCodeService,
@@ -49,8 +55,8 @@ class TwoFactorChallengeController extends AbstractController
         private readonly ChallengeStorageService $challengeStorage,
         private readonly AuditLogService $auditLogService,
         private readonly TwoFactorNotificationService $notificationService,
-        private readonly RateLimiterFactory $twoFactorVerifyLimiter,
-        private readonly RateLimiterFactory $twoFactorEmailLimiter,
+        private readonly RateLimiterFactoryInterface $twoFactorVerifyLimiter,
+        private readonly RateLimiterFactoryInterface $twoFactorEmailLimiter,
     ) {}
 
     /**
@@ -125,7 +131,7 @@ class TwoFactorChallengeController extends AbstractController
 
         $this->auditLogService->log($user, TwoFactorAuditLog::EVENT_EMAIL_CODE_SENT);
 
-        return $this->json(['success' => true, 'message' => 'Code sent to your email']);
+        return $this->successResponse(['message' => 'Code sent to your email']);
     }
 
     /**
@@ -168,7 +174,7 @@ class TwoFactorChallengeController extends AbstractController
                 default => TwoFactorAuditLog::EVENT_TOTP_VERIFICATION_FAILED,
             };
             $this->auditLogService->log($user, $eventType);
-            return $this->json(['error' => 'Invalid code'], Response::HTTP_UNAUTHORIZED);
+            return $this->unauthorizedResponse('Invalid code');
         }
 
         // Clear challenge from cache
@@ -226,18 +232,19 @@ class TwoFactorChallengeController extends AbstractController
         $challengeToken = $data['challengeToken'] ?? '';
 
         if (!$challengeToken) {
-            return $this->json(['error' => 'No challenge token provided'], Response::HTTP_BAD_REQUEST);
+            return $this->errorResponse(ApiErrorCode::INVALID_INPUT, 'No challenge token provided');
         }
 
         $challengeData = $this->challengeStorage->get2FAChallenge($challengeToken);
 
         if (!$challengeData) {
-            return $this->json(['error' => 'Invalid or expired challenge'], Response::HTTP_UNAUTHORIZED);
+            return $this->unauthorizedResponse('Invalid or expired challenge');
         }
 
         $user = $this->userRepository->find($challengeData['user_id']);
         if (!$user) {
-            return $this->json(['error' => 'User not found'], Response::HTTP_NOT_FOUND);
+            $this->challengeStorage->delete2FAChallenge($challengeToken);
+            return $this->errorResponse(ApiErrorCode::NOT_FOUND, 'User not found');
         }
 
         return $user;
@@ -253,10 +260,7 @@ class TwoFactorChallengeController extends AbstractController
         );
         $this->refreshTokenManager->save($refreshToken);
 
-        return $this->json([
-            'token' => $token,
-            'refresh_token' => $refreshToken->getRefreshToken(),
-        ]);
+        return $this->successResponse(['token' => $token, 'refresh_token' => $refreshToken->getRefreshToken()], Response::HTTP_OK);
     }
 
 }

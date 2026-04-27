@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Alerts\Controller;
 
 use App\Alerts\Service\AlertDslEvaluator;

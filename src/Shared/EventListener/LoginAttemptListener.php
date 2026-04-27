@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Shared\EventListener;
 
 use App\Auth\Entity\RefreshToken;
@@ -9,10 +11,11 @@ use Doctrine\ORM\EntityManagerInterface;
 use Lexik\Bundle\JWTAuthenticationBundle\Event\AuthenticationSuccessEvent;
 use Psr\Log\LoggerInterface as Logger;
 use Random\RandomException;
+use Symfony\Bridge\Twig\Mime\TemplatedEmail;
+use Symfony\Component\DependencyInjection\ParameterBag\ParameterBagInterface;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 use Symfony\Component\Mailer\MailerInterface;
-use Symfony\Component\Mime\Email;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Security\Http\Event\LoginFailureEvent;
 
@@ -24,20 +27,47 @@ final class LoginAttemptListener
     private UrlGeneratorInterface $urlGenerator;
     private Logger $logger;
     private array $allowList;
+    private bool $enabled;
+    private bool $allowPrivateNetworks;
+    private int $userAgentSimilarityThreshold;
 
-    public function __construct(EntityManagerInterface $entityManager, MailerInterface $mailer, UrlGeneratorInterface $urlGenerator, Logger $logger) {
+    public function __construct(
+        EntityManagerInterface $entityManager,
+        MailerInterface $mailer,
+        UrlGeneratorInterface $urlGenerator,
+        Logger $logger,
+        ParameterBagInterface $params
+    ) {
         $this->entityManager = $entityManager;
         $this->mailer = $mailer;
         $this->urlGenerator = $urlGenerator;
         $this->logger = $logger;
-        $this->allowList = [
-            'localhost',
-            '::1/128',
-            '127.0.0.1/8',
-            '192.168.0.0/16',
-            '172.16.0.0/12',
-            '10.0.0.0/8',
-        ]; // TODO : This should have a config toggle for private networks, and allow addition of proxy server IP if necessary.
+
+        // Config options
+        $this->enabled = $params->has('login_monitoring.enabled') ? $params->get('login_monitoring.enabled') : true;
+        $this->allowPrivateNetworks = $params->has('login_monitoring.allow_private_networks') ? $params->get('login_monitoring.allow_private_networks') : true;
+        $this->userAgentSimilarityThreshold = $params->has('login_monitoring.user_agent_threshold') ? $params->get('login_monitoring.user_agent_threshold') : 30;
+
+        // Build allow list based on configuration
+        $this->allowList = ['localhost'];
+
+        if ($this->allowPrivateNetworks) {
+            $this->allowList = array_merge($this->allowList, [
+                '::1/128',
+                '127.0.0.1/8',
+                '192.168.0.0/16',
+                '172.16.0.0/12',
+                '10.0.0.0/8',
+            ]);
+        }
+
+        // Add custom proxy IPs from config if present
+        if ($params->has('login_monitoring.proxy_ips')) {
+            $proxyIps = $params->get('login_monitoring.proxy_ips');
+            if (is_array($proxyIps)) {
+                $this->allowList = array_merge($this->allowList, $proxyIps);
+            }
+        }
     }
 
     /**
@@ -48,6 +78,10 @@ final class LoginAttemptListener
     #[AsEventListener(event: 'lexik_jwt_authentication.on_authentication_success')]
     public function onLexikJwtAuthenticationOnAuthenticationSuccess(AuthenticationSuccessEvent $event): void
     {
+        if (!$this->enabled) {
+            return;
+        }
+
         $user = $event->getUser();
         if (!$user instanceof User) {
             return;
@@ -126,6 +160,10 @@ final class LoginAttemptListener
     #[AsEventListener(event: 'Symfony\Component\Security\Http\Event\LoginFailureEvent')]
     public function onLoginFailure(LoginFailureEvent $event): void
     {
+        if (!$this->enabled) {
+            return;
+        }
+
         if ($event->getPassport() === null || $event->getPassport()->getUser() === null) {
             return; // Check if the passport is null, otherwise frontend has error when refreshing token
         }
@@ -319,6 +357,9 @@ final class LoginAttemptListener
         $score = 0; // base
 
         $user = $newAttempt->getUser();
+        if ($user === null) {
+            return $score;
+        }
         $previousAttempts = $user->getLoginAttempts();
 
         foreach ($previousAttempts as $attempt) {
@@ -347,14 +388,84 @@ final class LoginAttemptListener
     }
 
     /**
-     * Check if user agent strings are similar using Levendstein distance function
+     * Check if user agent strings are similar using Levenshtein distance and component matching
      * @param string $userAgent1
      * @param string $userAgent2
      * @return bool
      */
     private function isSimilarUserAgent(string $userAgent1, string $userAgent2): bool
     {
-        return $this->calculateLevenshteinDistance($userAgent1, $userAgent2) < 20; // TODO : Change threshold after testing
+        // Exact match
+        if ($userAgent1 === $userAgent2) {
+            return true;
+        }
+
+        // Extract and compare browser/OS components for better similarity detection
+        $components1 = $this->extractUserAgentComponents($userAgent1);
+        $components2 = $this->extractUserAgentComponents($userAgent2);
+
+        // If we can extract components, compare them
+        if (!empty($components1) && !empty($components2)) {
+            $matchCount = 0;
+            $totalComponents = count($components1);
+
+            foreach ($components1 as $key => $value) {
+                if (isset($components2[$key]) && $components2[$key] === $value) {
+                    $matchCount++;
+                }
+            }
+
+            // If browser and OS match, consider them similar
+            if ($matchCount >= 2) {
+                return true;
+            }
+        }
+
+        // Fall back to Levenshtein distance with configurable threshold
+        return $this->calculateLevenshteinDistance($userAgent1, $userAgent2) < $this->userAgentSimilarityThreshold;
+    }
+
+    /**
+     * Extract key components from user agent string
+     * @param string $userAgent
+     * @return array
+     */
+    private function extractUserAgentComponents(string $userAgent): array
+    {
+        $components = [];
+
+        // Detect browser
+        if (preg_match('/Chrome\/(\d+)/', $userAgent, $matches)) {
+            $components['browser'] = 'Chrome';
+            $components['browser_major'] = $matches[1];
+        } elseif (preg_match('/Firefox\/(\d+)/', $userAgent, $matches)) {
+            $components['browser'] = 'Firefox';
+            $components['browser_major'] = $matches[1];
+        } elseif (preg_match('/Safari\/(\d+)/', $userAgent, $matches) && !str_contains($userAgent, 'Chrome')) {
+            $components['browser'] = 'Safari';
+            $components['browser_major'] = $matches[1];
+        } elseif (preg_match('/Edge\/(\d+)/', $userAgent, $matches)) {
+            $components['browser'] = 'Edge';
+            $components['browser_major'] = $matches[1];
+        }
+
+        // Detect OS
+        if (str_contains($userAgent, 'Windows')) {
+            $components['os'] = 'Windows';
+        } elseif (str_contains($userAgent, 'Mac OS')) {
+            $components['os'] = 'MacOS';
+        } elseif (str_contains($userAgent, 'Linux')) {
+            $components['os'] = 'Linux';
+        } elseif (str_contains($userAgent, 'Android')) {
+            $components['os'] = 'Android';
+        } elseif (str_contains($userAgent, 'iOS') || str_contains($userAgent, 'iPhone') || str_contains($userAgent, 'iPad')) {
+            $components['os'] = 'iOS';
+        }
+
+        // Detect if mobile
+        $components['mobile'] = preg_match('/Mobile|Android|iPhone|iPad/', $userAgent) ? true : false;
+
+        return $components;
     }
 
     /**
@@ -459,35 +570,56 @@ final class LoginAttemptListener
     private function sendApprovalEmail(LoginAttempt $loginAttempt): void
     {
         $user = $loginAttempt->getUser();
-//        $approvalUrl = $this->urlGenerator->generate('login_approval', [
-//            'id' => $loginAttempt->getUniqueId()
-//        ], UrlGeneratorInterface::ABSOLUTE_URL); // TODO : If API subdomain, use this method else
-
+        if ($user === null) {
+            $this->logger->error('User not found for login attempt: ' . $loginAttempt->getUniqueId());
+            return;
+        }
         $approvalUrl = $_ENV['VUE_APP_URL'] . '/login/approval/?verify=' . $loginAttempt->getUniqueId();
 
-        $email = (new Email()) // TODO : Change to templated email
-            ->from('calid@zm-it.co.uk')
+        $email = (new TemplatedEmail())
+            ->from('calid@zmit.uk')
             ->to($user->getEmail())
             ->subject('Approve Your Login Attempt')
-            ->text("Please approve your login attempt by clicking the following link: $approvalUrl");
+            ->htmlTemplate('email/login_approval.html.twig')
+            ->context([
+                'user' => $user,
+                'approvalUrl' => $approvalUrl,
+                'ipAddress' => $loginAttempt->getIpAddress(),
+                'ipDetails' => $loginAttempt->getIpDetails(),
+                'userAgent' => $loginAttempt->getUserAgent(),
+                'timestamp' => $loginAttempt->getTimestamp(),
+            ]);
 
         $this->mailer->send($email);
     }
 
-    // TODO : Finish implementing this
+    /**
+     * Send user an email notification about failed login attempt
+     * @param LoginAttempt $loginAttempt
+     * @throws TransportExceptionInterface
+     */
     private function sendFailureNotificationEmail(LoginAttempt $loginAttempt): void
     {
         $user = $loginAttempt->getUser();
-//        $notificationUrl = $this->urlGenerator->generate('login_notification', [
-//            'id' => $loginAttempt->getUniqueId()
-//        ], UrlGeneratorInterface::ABSOLUTE_URL);
-        $notificationUrl = $_ENV['VUE_APP_URL'] . '/account';
+        if ($user === null) {
+            $this->logger->error('User not found for login attempt: ' . $loginAttempt->getUniqueId());
+            return;
+        }
+        $accountUrl = $_ENV['VUE_APP_URL'] . '/account';
 
-        $email = (new Email())
-            ->from('calid@zm-it.co.uk')
+        $email = (new TemplatedEmail())
+            ->from('calid@zmit.uk')
             ->to($user->getEmail())
             ->subject('Failed Login Attempt Notification')
-            ->text("There was a failed login attempt on your account. Please check the details and notify us if it wasn't you: $notificationUrl");
+            ->htmlTemplate('email/login_failure_notification.html.twig')
+            ->context([
+                'user' => $user,
+                'accountUrl' => $accountUrl,
+                'ipAddress' => $loginAttempt->getIpAddress(),
+                'ipDetails' => $loginAttempt->getIpDetails(),
+                'userAgent' => $loginAttempt->getUserAgent(),
+                'timestamp' => $loginAttempt->getTimestamp(),
+            ]);
 
         $this->mailer->send($email);
     }

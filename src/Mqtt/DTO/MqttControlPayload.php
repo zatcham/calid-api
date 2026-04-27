@@ -1,4 +1,6 @@
 <?php
+
+declare(strict_types=1);
 // src/Mqtt/DTO/MqttControlPayload.php
 
 namespace App\Mqtt\DTO;

@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Auth\Controller;
 
 use App\Auth\Service\EmailCodeService;
@@ -158,6 +160,69 @@ class TwoFactorController extends AbstractController
         $this->trustedDeviceService->revokeAllDevices($user);
 
         return $this->successResponse(['message' => 'Two-factor authentication disabled']);
+    }
+
+    #[Route('/recovery/status', name: 'recovery.status', methods: ['GET'])]
+    #[OA\Get(
+        summary: 'Get recovery code status',
+        description: 'Returns whether the user has recovery codes and how many remain'
+    )]
+    #[OA\Response(
+        response: 200,
+        description: 'Recovery code status',
+        content: new OA\JsonContent(properties: [
+            new OA\Property(property: 'has_codes', type: 'boolean'),
+            new OA\Property(property: 'remaining', type: 'integer'),
+        ])
+    )]
+    public function recoveryStatus(#[CurrentUser] User $user): JsonResponse
+    {
+        $remaining = $this->recoveryCodeService->getRemainingCount($user);
+        return $this->successResponse([
+            'has_codes' => $remaining > 0,
+            'remaining' => $remaining,
+        ]);
+    }
+
+    #[Route('/recovery/generate', name: 'recovery.generate', methods: ['POST'])]
+    #[OA\Post(
+        summary: 'Generate recovery codes with password',
+        description: 'Generates new recovery codes after verifying user password (invalidates previous codes)'
+    )]
+    #[OA\RequestBody(
+        required: true,
+        content: new OA\JsonContent(
+            required: ['password'],
+            properties: [new OA\Property(property: 'password', type: 'string', description: 'User password')]
+        )
+    )]
+    #[OA\Response(
+        response: 200,
+        description: 'Recovery codes generated',
+        content: new OA\JsonContent(properties: [
+            new OA\Property(property: 'codes', type: 'array', items: new OA\Items(type: 'string')),
+            new OA\Property(property: 'message', type: 'string'),
+        ])
+    )]
+    #[OA\Response(response: 422, description: 'Invalid password')]
+    public function generateRecoveryCodes(
+        #[CurrentUser] User $user,
+        Request $request,
+        \Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface $passwordHasher
+    ): JsonResponse {
+        $data = json_decode($request->getContent(), true);
+        $password = $data['password'] ?? '';
+
+        if (!$passwordHasher->isPasswordValid($user, $password)) {
+            return $this->validationErrorResponse('Invalid password');
+        }
+
+        $recoveryCodes = $this->recoveryCodeService->generateCodes($user);
+
+        return $this->successResponse([
+            'codes' => $recoveryCodes,
+            'message' => 'Recovery codes generated. Save them securely.',
+        ]);
     }
 
     #[Route('/recovery/regenerate', name: 'recovery.regenerate', methods: ['POST'])]

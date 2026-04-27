@@ -7,6 +7,7 @@ namespace App\Tests\Unit\Mqtt;
 use App\Alerts\Service\SensorAlertService;
 use App\Mqtt\DTO\MqttTelemetryPayload;
 use App\Mqtt\Service\TelemetryHandler;
+use App\Shared\Realtime\RealtimeHubInterface;
 use App\Shared\Service\DataNormalisationService;
 use App\Shared\Service\InfluxDBService;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -31,6 +32,7 @@ class MqttSensorServiceTest extends TestCase
     private MockObject&SensorAlertService $sensorAlertService;
     private MockObject&InfluxDBService $influxDBService;
     private MockObject&LoggerInterface $logger;
+    private MockObject&RealtimeHubInterface $realtimeHub;
 
     private TelemetryHandler $telemetryHandler;
 
@@ -42,6 +44,7 @@ class MqttSensorServiceTest extends TestCase
         $this->sensorAlertService = $this->createMock(SensorAlertService::class);
         $this->influxDBService = $this->createMock(InfluxDBService::class);
         $this->logger = $this->createMock(LoggerInterface::class);
+        $this->realtimeHub = $this->createMock(RealtimeHubInterface::class);
 
         $this->telemetryHandler = new TelemetryHandler(
             $this->serializer,
@@ -50,6 +53,7 @@ class MqttSensorServiceTest extends TestCase
             $this->sensorAlertService,
             $this->influxDBService,
             $this->logger,
+            $this->realtimeHub,
         );
     }
 

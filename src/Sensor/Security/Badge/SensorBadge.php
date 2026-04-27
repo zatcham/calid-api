@@ -1,4 +1,6 @@
 <?php
+
+declare(strict_types=1);
 namespace App\Sensor\Security\Badge;
 
 use Symfony\Component\Security\Http\Authenticator\Passport\Badge\BadgeInterface;

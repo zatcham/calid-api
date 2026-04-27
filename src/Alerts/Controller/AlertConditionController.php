@@ -1,4 +1,6 @@
 <?php
+
+declare(strict_types=1);
 // src/Controller/Api/V1/Alerts/SensorAlertConditionController.php
 
 namespace App\Alerts\Controller;
@@ -90,6 +92,10 @@ class AlertConditionController extends AbstractController
                     $errorMessages[] = $error->getMessage();
                 }
                 return new JsonResponse(['errors' => $errorMessages], Response::HTTP_BAD_REQUEST);
+            }
+
+            if ($alertRequest->condition === 'dsl' && !$alertRequest->dslExpression) {
+                return new JsonResponse(['errors' => ['dsl_expression' => 'dsl_expression is required for DSL conditions']], Response::HTTP_BAD_REQUEST);
             }
 
             $sensorRepository = $entityManager->getRepository(Sensor::class);
@@ -205,6 +211,9 @@ class AlertConditionController extends AbstractController
         $condition->setDslExpression($data['dsl_expression'] ?? null);
         if (!empty($data['data_type'])) {
             $condition->setDataType($data['data_type']);
+        }
+        if (($condition->getCondition() === 'dsl') && !$condition->getDslExpression()) {
+            return $this->validationErrorResponse('dsl_expression is required when condition is dsl');
         }
         $condition->setEnabled($data['enabled'] ?? false);
         $condition->setDataType($data['data_type'] ?? null);

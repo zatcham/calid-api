@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Shared\Service;
 
 use App\Shared\Enum\Unit;
@@ -11,7 +13,7 @@ use InvalidArgumentException;
  */
 class UnitSystemConversionService
 {
-    public function __construct(private readonly UnitConversionService $unitConversionService)
+    public function __construct(private UnitConversionService $unitConversionService)
     {
     }
 

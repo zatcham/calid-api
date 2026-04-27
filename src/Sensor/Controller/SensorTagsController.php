@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 // src/Controller/Api/V1/Sensors/SensorTagsController.php
 namespace App\Sensor\Controller;
 

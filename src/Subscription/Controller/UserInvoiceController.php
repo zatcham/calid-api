@@ -1,4 +1,6 @@
 <?php
+
+declare(strict_types=1);
 namespace App\Subscription\Controller;
 
 use App\Shared\Response\ApiResponseTrait;
@@ -48,7 +50,8 @@ class UserInvoiceController extends AbstractController
         ]);
     }
 
-    #[Route('/{invoiceNumber}/pdf', name: 'invoice_pdf', methods: ['GET'])]
+    #[Route('/{invoiceNumber}/pdf', name: 'pdf', methods: ['GET'])]
+    #[Route('/{invoiceNumber}/download', name: 'download', methods: ['GET'])]
     #[OA\Get(summary: 'Download invoice PDF')]
     public function downloadPdf(string $invoiceNumber): Response
     {

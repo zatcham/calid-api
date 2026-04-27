@@ -1,4 +1,6 @@
 <?php
+
+declare(strict_types=1);
 namespace App\Sensor\Security\Voter;
 
 use App\Sensor\Entity\Sensor;

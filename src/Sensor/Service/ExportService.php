@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Sensor\Service;
 
 use App\Shared\Service\S3StorageService;

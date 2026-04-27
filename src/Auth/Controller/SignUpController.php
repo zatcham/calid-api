@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Auth\Controller;
 
 use App\User\Entity\User;
@@ -18,6 +20,8 @@ use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 use SymfonyCasts\Bundle\VerifyEmail\VerifyEmailHelperInterface;
 use OpenApi\Attributes as OA;
+use App\Shared\RateLimit\RateLimit;
+
 /**
  * Handles user registration.
  * All endpoints in this controller are PUBLIC (no authentication required).
@@ -39,6 +43,7 @@ class SignUpController extends AbstractController
      * PUBLIC ENDPOINT: User registration - no authentication required.
      */
     #[Route('/api/v1/signup', name: 'api.signup', methods: ['POST'])]
+    #[RateLimit(requests: 5, window: '15 minutes', key: 'signup')]
     #[OA\Post(description: 'Create a new user account')]
     public function signUp(Request $request, MailerInterface $mailer, VerifyEmailHelperInterface $emailHelper): JsonResponse
     {

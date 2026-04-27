@@ -149,4 +149,148 @@ class UserInfoController extends AbstractController
         $em->flush();
         return $this->successResponse(['message' => 'User info updated']);
     }
+
+    /**
+     * Request account deletion
+     * Schedules the account for deletion after password verification
+     */
+    #[Route('/delete', name: 'delete', methods: ['POST'])]
+    #[OA\Post(description: 'Request account deletion', summary: 'Schedule account for deletion')]
+    #[OA\RequestBody(
+        required: true,
+        content: new OA\JsonContent(
+            required: ['password'],
+            properties: [
+                new OA\Property(property: 'password', type: 'string'),
+                new OA\Property(property: 'reason', type: 'string'),
+                new OA\Property(property: 'confirmation', type: 'string'),
+            ]
+        )
+    )]
+    #[OA\Response(response: 200, description: 'Account scheduled for deletion')]
+    #[OA\Response(response: 422, description: 'Invalid password or confirmation')]
+    public function deleteAccount(
+        Request $request,
+        EntityManagerInterface $em,
+        \Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface $passwordHasher
+    ): JsonResponse {
+        $user = $this->getUser();
+        if (!$user) {
+            return $this->unauthorizedResponse('Not authorized');
+        }
+
+        $data = json_decode($request->getContent(), true);
+        $password = $data['password'] ?? '';
+        $confirmation = $data['confirmation'] ?? '';
+
+        if ($confirmation !== 'DELETE MY ACCOUNT') {
+            return $this->validationErrorResponse('Invalid confirmation text');
+        }
+
+        if (!$passwordHasher->isPasswordValid($user, $password)) {
+            return $this->validationErrorResponse('Invalid password');
+        }
+
+        // Schedule deletion (set flag, actual deletion handled by scheduled job)
+        $user->setDeletedAt(new \DateTimeImmutable('+30 days'));
+        $em->persist($user);
+        $em->flush();
+
+        return $this->successResponse([
+            'message' => 'Account scheduled for deletion in 30 days',
+            'deletion_date' => $user->getDeletedAt()?->format('c'),
+        ]);
+    }
+
+    /**
+     * Export user data (GDPR compliance)
+     * Returns all user data in JSON format
+     */
+    #[Route('/export', name: 'export', methods: ['POST'])]
+    #[OA\Post(description: 'Export user data', summary: 'Export all user data (GDPR)')]
+    #[OA\Response(response: 200, description: 'User data export')]
+    public function exportData(EntityManagerInterface $em): JsonResponse
+    {
+        $user = $this->getUser();
+        if (!$user) {
+            return $this->unauthorizedResponse('Not authorized');
+        }
+
+        // Collect all user data
+        $exportData = [
+            'profile' => [
+                'id' => $user->getId(),
+                'email' => $user->getEmail(),
+                'first_name' => $user->getFirstName(),
+                'last_name' => $user->getLastName(),
+                'plan' => $user->getPlan(),
+                'verified' => $user->isVerified(),
+            ],
+            'address' => null,
+            'settings' => null,
+            'sensors' => [],
+            'devices' => [],
+            'alert_conditions' => [],
+            'exported_at' => (new \DateTimeImmutable())->format('c'),
+        ];
+
+        // Address
+        if ($user->getAddress()) {
+            $address = $user->getAddress();
+            $exportData['address'] = [
+                'address_line' => $address->getAddressLine(),
+                'address_line_2' => $address->getAddressLine2(),
+                'city' => $address->getCity(),
+                'county' => $address->getCounty(),
+                'country' => $address->getCountry(),
+                'post_code' => $address->getPostCode(),
+            ];
+        }
+
+        // Settings
+        if ($user->getUserSettings()) {
+            $settings = $user->getUserSettings();
+            $exportData['settings'] = [
+                'units' => $settings->getUnits(),
+                'dark_mode' => $settings->isDarkMode(),
+                'notify_by_email' => $settings->isNotifyAlertsByEmail(),
+                'notify_by_sms' => $settings->isNotifyBySms(),
+                'notify_by_push' => $settings->isNotifyAlertsByPush(),
+            ];
+        }
+
+        // Sensors
+        foreach ($user->getSensors() as $sensor) {
+            $exportData['sensors'][] = [
+                'unique_id' => $sensor->getUniqueId(),
+                'name' => $sensor->getName(),
+                'location' => $sensor->getLocation(),
+                'status' => $sensor->getStatus(),
+            ];
+        }
+
+        // Devices - fetch from repository since no inverse relation
+        $devices = $em->getRepository(\App\Device\Entity\Device::class)->findBy(['user' => $user]);
+        foreach ($devices as $device) {
+            $exportData['devices'][] = [
+                'id' => $device->getId(),
+                'name' => $device->getName(),
+                'type' => $device->getDeviceType()?->value,
+                'status' => $device->getStatus(),
+            ];
+        }
+
+        // Alert conditions
+        foreach ($user->getAlertConditions() as $condition) {
+            $exportData['alert_conditions'][] = [
+                'id' => $condition->getId(),
+                'name' => $condition->getName(),
+                'condition' => $condition->getCondition(),
+                'threshold' => $condition->getThreshold(),
+                'enabled' => $condition->isEnabled(),
+            ];
+        }
+
+        return new JsonResponse($exportData);
+    }
 }

@@ -40,13 +40,33 @@ class RealtimeMessage implements \JsonSerializable
         $output = "id: {$this->id}\n";
         $output .= "event: {$this->event}\n";
         $output .= 'data: ' . json_encode($this->data, JSON_THROW_ON_ERROR) . "\n";
-        
+
         if ($this->retry !== null) {
             $output .= "retry: {$this->retry}\n";
         }
-        
+
         $output .= "\n";
-        
+
         return $output;
+    }
+
+    public function getId(): string
+    {
+        return $this->id;
+    }
+
+    public function getType(): string
+    {
+        return $this->event;
+    }
+
+    public function getPayload(): array
+    {
+        return $this->data;
+    }
+
+    public function getCreatedAt(): \DateTimeImmutable
+    {
+        return new \DateTimeImmutable();
     }
 }

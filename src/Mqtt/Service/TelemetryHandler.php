@@ -1,9 +1,13 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Mqtt\Service;
 
 use App\Alerts\Service\SensorAlertService;
 use App\Mqtt\DTO\MqttTelemetryPayload;
+use App\Shared\Realtime\RealtimeHubInterface;
+use App\Shared\Realtime\RealtimeMessage;
 use App\Shared\Service\DataNormalisationService;
 use App\Shared\Service\InfluxDBService;
 use Psr\Log\LoggerInterface;
@@ -19,6 +23,7 @@ class TelemetryHandler
         private readonly SensorAlertService $sensorAlertService,
         private readonly InfluxDBService $influxDBService,
         private readonly LoggerInterface $logger,
+        private readonly RealtimeHubInterface $realtimeHub,
     ) {
     }
 
@@ -85,8 +90,44 @@ class TelemetryHandler
         if (!empty($pointData)) {
             $this->influxDBService->writeData($pointData);
             $this->logger->info('Successfully processed and stored telemetry data.', ['sensor_id' => $sensorId, 'points' => count($pointData)]);
+
+            // 8. Publish to realtime hub for live updates
+            $this->publishRealtimeUpdate($sensorId, $pointData, $payload->timestamp);
         }
 
         return $payload->messageId;
+    }
+
+    /**
+     * Publish telemetry data to the realtime hub for live updates.
+     */
+    private function publishRealtimeUpdate(string $sensorId, array $pointData, string $timestamp): void
+    {
+        try {
+            $readings = [];
+            foreach ($pointData as $point) {
+                $readings[$point['tags']['data_type']] = [
+                    'value' => $point['fields']['value'],
+                    'unit' => $point['tags']['unit'],
+                ];
+            }
+
+            $message = new RealtimeMessage(
+                event: 'telemetry',
+                data: [
+                    'sensor_id' => $sensorId,
+                    'readings' => $readings,
+                    'timestamp' => $timestamp,
+                ]
+            );
+
+            $this->realtimeHub->publish("sensor.{$sensorId}", $message);
+        } catch (\Exception $e) {
+            // Don't let realtime failures affect telemetry processing
+            $this->logger->warning('Failed to publish realtime update', [
+                'sensor_id' => $sensorId,
+                'error' => $e->getMessage(),
+            ]);
+        }
     }
 }

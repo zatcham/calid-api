@@ -10,7 +10,7 @@ namespace App\Shared\Realtime;
  */
 class InMemoryRealtimeHub implements RealtimeHubInterface
 {
-    private const MAX_MESSAGES_PER_CHANNEL = 100;
+    private const int MAX_MESSAGES_PER_CHANNEL = 100;
 
     /** @var array<string, array<RealtimeMessage>> */
     private array $messages = [];
@@ -43,14 +43,23 @@ class InMemoryRealtimeHub implements RealtimeHubInterface
             $lastIndex = 0;
             while (true) {
                 $messages = $this->messages[$channel] ?? [];
-                
-                for ($i = $lastIndex; $i < count($messages); $i++) {
+
+                for ($i = $lastIndex, $iMax = count($messages); $i < $iMax; $i++) {
                     yield $messages[$i];
                     $lastIndex = $i + 1;
                 }
 
+                if ($lastIndex === count($messages)) {
+                    // Yield control to the caller when there are no new messages.
+                    yield null;
+                }
+
+                if (function_exists('connection_aborted') && connection_aborted()) {
+                    break;
+                }
+
                 // Sleep to prevent tight loop (will be broken by connection close)
-                usleep(100000); // 100ms
+                usleep(100000);
             }
         } finally {
             $this->subscribers[$channel] = max(0, ($this->subscribers[$channel] ?? 1) - 1);

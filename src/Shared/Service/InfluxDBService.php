@@ -1,10 +1,13 @@
 <?php
+
+declare(strict_types=1);
 namespace App\Shared\Service;
 
 use DateTime;
 use DateTimeZone;
 use InfluxDB2\Client;
 use InfluxDB2\Point;
+use InfluxDB2\Service\DeleteService;
 use Psr\Http\Client\ClientInterface;
 
 class InfluxDBService
@@ -83,6 +86,13 @@ class InfluxDBService
     {
         $queryApi = $this->client->createQueryApi();
         return $queryApi->query($query, $this->org);
+    }
+
+    public function deleteRange(\DateTimeInterface $start, \DateTimeInterface $stop, string $predicate): void
+    {
+        /** @var DeleteService $deleteApi */
+        $deleteApi = $this->client->createDeleteApi();
+        $deleteApi->delete($start, $stop, $predicate, $this->bucket, $this->org);
     }
 
     /**

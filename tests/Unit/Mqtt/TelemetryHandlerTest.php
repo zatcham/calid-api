@@ -1,10 +1,13 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Tests\Unit\Mqtt;
 
 use App\Alerts\Service\SensorAlertService;
 use App\Mqtt\DTO\MqttTelemetryPayload;
 use App\Mqtt\Service\TelemetryHandler;
+use App\Shared\Realtime\RealtimeHubInterface;
 use App\Shared\Service\DataNormalisationService;
 use App\Shared\Service\InfluxDBService;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -22,6 +25,7 @@ class TelemetryHandlerTest extends TestCase
     private MockObject&SensorAlertService $sensorAlertService;
     private MockObject&InfluxDBService $influxDBService;
     private MockObject&LoggerInterface $logger;
+    private MockObject&RealtimeHubInterface $realtimeHub;
 
     private TelemetryHandler $handler;
 
@@ -33,6 +37,7 @@ class TelemetryHandlerTest extends TestCase
         $this->sensorAlertService = $this->createMock(SensorAlertService::class);
         $this->influxDBService = $this->createMock(InfluxDBService::class);
         $this->logger = $this->createMock(LoggerInterface::class);
+        $this->realtimeHub = $this->createMock(RealtimeHubInterface::class);
 
         $this->handler = new TelemetryHandler(
             $this->serializer,
@@ -40,25 +45,33 @@ class TelemetryHandlerTest extends TestCase
             $this->dataNormalisationService,
             $this->sensorAlertService,
             $this->influxDBService,
-            $this->logger
+            $this->logger,
+            $this->realtimeHub,
         );
     }
 
     public function testHandleSuccess(): void
     {
         $topic = 'sensors/device_123/telemetry';
-        $message = '{"data":...}';
-        
+
+        $dataPayload = ['temp' => ['value' => 25.0, 'unit' => 'C']];
         $payload = new MqttTelemetryPayload();
-        $payload->data = ['temp' => 25.0];
+        $payload->data = $dataPayload;
         $payload->timestamp = '2023-01-01T12:00:00Z';
         $payload->messageId = 'msg_1';
-        $payload->checksum = hash('sha256', json_encode(['temp' => 25.0]));
+        $payload->checksum = hash('sha256', json_encode($dataPayload));
+
+        $message = json_encode([
+            'data' => $dataPayload,
+            'timestamp' => $payload->timestamp,
+            'messageId' => $payload->messageId,
+            'checksum' => $payload->checksum,
+        ]);
 
         $this->serializer->method('deserialize')->willReturn($payload);
         $this->validator->method('validate')->willReturn(new ConstraintViolationList());
 
-        $this->dataNormalisationService->method('normalizeReading')
+        $this->dataNormalisationService->method('normaliseReading')
             ->willReturn(['value' => 25.0, 'unit' => 'C']);
 
         $this->sensorAlertService->expects($this->once())
@@ -80,8 +93,9 @@ class TelemetryHandlerTest extends TestCase
         $topic = 'sensors/device_123/telemetry';
         $message = '{}';
 
+        $dataPayload = ['temp' => ['value' => 25.0, 'unit' => 'C']];
         $payload = new MqttTelemetryPayload();
-        $payload->data = ['temp' => 25.0];
+        $payload->data = $dataPayload;
         $payload->checksum = 'invalid_hash';
 
         $this->serializer->method('deserialize')->willReturn($payload);
@@ -97,12 +111,13 @@ class TelemetryHandlerTest extends TestCase
         $topic = 'sensors/device_123/telemetry';
         $message = '{}';
 
+        $dataPayload = ['temp' => ['value' => 25.0, 'unit' => 'C']];
         $payload = new MqttTelemetryPayload();
-        $payload->data = ['temp' => 25.0];
-        $payload->checksum = hash('sha256', json_encode($payload->data));
+        $payload->data = $dataPayload;
+        $payload->checksum = hash('sha256', json_encode($dataPayload));
 
         $this->serializer->method('deserialize')->willReturn($payload);
-        
+
         // Mock validation violation
         $violationList = $this->createMock(\Symfony\Component\Validator\ConstraintViolationListInterface::class);
         $violationList->method('count')->willReturn(1);

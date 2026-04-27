@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Sensor\DTO;
 
 use App\Sensor\Validator\UniqueTagName;

@@ -1,9 +1,12 @@
 <?php
+
+declare(strict_types=1);
 // src/Service/PruneService.php
 
 namespace App\Shared\Service;
 
 use App\Sensor\Entity\Sensor;
+use App\Shared\Repository\RetentionPolicyRepository;
 use App\User\Entity\User;
 use Doctrine\ORM\EntityManagerInterface;
 
@@ -11,58 +14,49 @@ class DataPruneService
 {
     private InfluxDBService $influxDBService;
     private EntityManagerInterface $entityManager;
+    private RetentionPolicyRepository $retentionPolicyRepository;
 
-    public function __construct(InfluxDBService $influxDBService, EntityManagerInterface $entityManager)
+    public function __construct(InfluxDBService $influxDBService, EntityManagerInterface $entityManager, RetentionPolicyRepository $retentionPolicyRepository)
     {
         $this->influxDBService = $influxDBService;
         $this->entityManager = $entityManager;
+        $this->retentionPolicyRepository = $retentionPolicyRepository;
     }
 
     public function pruneData(?string $dataType = null): void
     {
-        $users = $this->entityManager->getRepository(User::class)->findAll();
+        $policies = $dataType
+            ? array_filter([$this->retentionPolicyRepository->findByDataType($dataType)])
+            : $this->retentionPolicyRepository->findAll();
 
-        foreach ($users as $user) {
-            $plan = $user->getPlan();
-            if (!$plan) { // Set a default plan if none is assigned otherwise null error
-                $plan = 'free';
-            }
-            $retentionPeriod = $this->getRetentionPeriod($plan);
-            $deleteBefore = (new \DateTime())->sub(new \DateInterval($retentionPeriod))->format('Y-m-d\TH:i:s\Z');
-
-            // Fetch the user's sensors
-            $sensors = $this->entityManager->getRepository(Sensor::class)->findBy(['user' => $user]);
-
-            foreach ($sensors as $sensor) {
-                $sensorId = $sensor->getUniqueId();
-                $filterDataType = $dataType ? sprintf(' and r.data_type == "%s"', $dataType) : '';
-                $fluxQuery = sprintf(
-                    'from(bucket: "%s")
-                     |> range(start: 0)
-                     |> filter(fn: (r) => r._time < time(v: "%s") and r.sensor_id == "%s"%s)
-                     |> drop(columns: ["_value"])',
-                    $_ENV['INFLUXDB_BUCKET'],
-                    $deleteBefore,
-                    $sensorId,
-                    $filterDataType
-                );
-
-                $this->influxDBService->queryData($fluxQuery);
-            }
+        foreach ($policies as $policy) {
+            $deleteBefore = (new \DateTimeImmutable())->sub(new \DateInterval(sprintf('P%dD', $policy->getRetentionDays())));
+            $predicate = sprintf('_measurement="sensor_telemetry" AND data_type="%s"', $policy->getDataType());
+            $this->influxDBService->deleteRange(new \DateTimeImmutable('-100 years'), $deleteBefore, $predicate);
         }
     }
 
-    private function getRetentionPeriod(string $plan): string
+    public function deleteUserData(User $user, ?string $dataType = null): void
     {
-        switch ($plan) {
-            case 'free':
-                return 'P7D'; // 7 days
-            case 'basic':
-                return 'P30D'; // 30 days
-            case 'premium':
-                return 'P365D'; // 365 days
-            default:
-                return 'P100D'; // default to 7 days for unknown plans
+        $sensors = $this->entityManager->getRepository(Sensor::class)->findBy(['user' => $user]);
+        if (empty($sensors)) {
+            return;
         }
+
+        $predicateParts = [];
+        foreach ($sensors as $sensor) {
+            $sensorId = $sensor->getUniqueId();
+            if ($sensorId === null) {
+                continue;
+            }
+            $predicateParts[] = sprintf('(sensor_id="%s"%s)', $sensorId, $dataType ? sprintf(' AND data_type="%s"', $dataType) : '');
+        }
+
+        if (empty($predicateParts)) {
+            return;
+        }
+
+        $predicate = sprintf('_measurement="sensor_telemetry" AND (%s)', implode(' OR ', $predicateParts));
+        $this->influxDBService->deleteRange(new \DateTimeImmutable('-100 years'), new \DateTimeImmutable('+1 day'), $predicate);
     }
 }

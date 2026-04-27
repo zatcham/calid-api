@@ -9,6 +9,7 @@ use App\Sensor\Entity\Sensor;
 use App\Sensor\Entity\SensorTags;
 use App\Shared\Audit\Auditable;
 use App\Shared\Entity\Organisation;
+use App\Shared\Trait\SoftDeleteTrait;
 use App\Subscription\Entity\Subscription;
 use App\User\Repository\UserRepository;
 use Doctrine\Common\Collections\ArrayCollection;
@@ -24,6 +25,7 @@ use Symfony\Component\Security\Core\User\UserInterface;
 #[Auditable(label: 'User')]
 class User implements UserInterface, PasswordAuthenticatedUserInterface
 {
+    use SoftDeleteTrait;
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column]

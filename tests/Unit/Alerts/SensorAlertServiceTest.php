@@ -45,7 +45,8 @@ class SensorAlertServiceTest extends TestCase
             $this->notificationDispatchService,
             $this->influxDBService,
             $this->logger,
-            $this->dslEvaluator
+            $this->dslEvaluator,
+            'test_bucket',
         );
     }
 
@@ -55,9 +56,12 @@ class SensorAlertServiceTest extends TestCase
         $dataType = 'temperature';
         $value = 25.5;
 
+        $user = new \App\User\Entity\User();
+
         $sensor = new Sensor();
         $sensor->setUniqueId($sensorId);
         $sensor->setName('Test Sensor');
+        $sensor->setUser($user);
 
         // Mock getting sensor
         $sensorRepo = $this->createMock(EntityRepository::class);
@@ -70,7 +74,7 @@ class SensorAlertServiceTest extends TestCase
         $condition->setDataType($dataType);
         $condition->setCondition('above');
         $condition->setThreshold(20.0);
-        $condition->setUser(new \App\User\Entity\User());
+        $condition->setUser($user);
 
         $this->alertConditionRepository
             ->expects($this->once())
@@ -145,6 +149,7 @@ class SensorAlertServiceTest extends TestCase
 
         $sensor = new Sensor();
         $sensor->setUniqueId($sensorId);
+        $sensor->setName('DSL Sensor');
 
         $sensorRepo = $this->createMock(EntityRepository::class);
         $sensorRepo->method('findOneBy')->willReturn($sensor);
@@ -153,6 +158,8 @@ class SensorAlertServiceTest extends TestCase
         $condition = new AlertCondition();
         $condition->setEnabled(true);
         $condition->setDataType($dataType);
+        $condition->setCondition('dsl');
+        $condition->setThreshold(80.0);
         $condition->setDslExpression('humidity > 80');
         $condition->setUser(new \App\User\Entity\User());
 

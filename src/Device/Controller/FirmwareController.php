@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Device\Controller;
 
 use App\Device\Repository\DeviceRepository;

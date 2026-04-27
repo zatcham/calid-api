@@ -32,7 +32,7 @@ class DataAggregationService
                 continue;
             }
             $flux = sprintf(
-                'from(bucket: "%s") |> range(start: -%sd) |> filter(fn: (r) => r.data_type == "%s") |> aggregateWindow(every: %s, fn: mean, createEmpty: false) |> to(bucket: "%s_agg", org: "%s")',
+                'from(bucket: "%s") |> range(start: -%sd) |> filter(fn: (r) => r._measurement == "sensor_telemetry" and r.data_type == "%s") |> aggregateWindow(every: %s, fn: mean, createEmpty: false) |> to(bucket: "%s_agg", org: "%s")',
                 $this->influxDbBucket,
                 $policy->getRetentionDays(),
                 $policy->getDataType(),
