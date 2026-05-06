@@ -35,7 +35,12 @@ class SensorApiAuthenticator extends AbstractAuthenticator
      */
     public function supports(Request $request): bool
     {
-        return $request->headers->has('X-Sensor-Api-Key');
+        $path = $request->getPathInfo();
+        if (!preg_match('#^/api(?:/v1)?/sensor/m2m/#', $path)) {
+            return false;
+        }
+
+        return !str_ends_with($path, '/heartbeat');
     }
 
     /**
