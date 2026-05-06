@@ -11,7 +11,7 @@ security:
                 property: email
     firewalls:
         sensor_api:
-            pattern: ^/api/sensor/m2m/*
+            pattern: ^/api(/v1)?/sensor/m2m/.*
             stateless: true
             custom_authenticators:
                 - App\Auth\Security\SensorApiAuthenticator
@@ -60,6 +60,7 @@ security:
         - { path: ^/api/v1/auth/refresh, roles: PUBLIC_ACCESS }
         - { path: ^/api/auth/2fa/(login|verify|email/send), roles: PUBLIC_ACCESS }
         - { path: ^/api/auth/passkey/login, roles: PUBLIC_ACCESS }
+        - { path: ^/api(/v1)?/sensor/m2m/heartbeat$, roles: PUBLIC_ACCESS }
         - { path: ^/api/docs, roles: PUBLIC_ACCESS }
         - { path: ^/api/v1/webhook/telegram, roles: PUBLIC_ACCESS }
         - { path: ^/api/v1/webhook/stripe, roles: PUBLIC_ACCESS }

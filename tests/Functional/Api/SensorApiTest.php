@@ -14,20 +14,45 @@ class SensorApiTest extends WebTestCase
     private KernelBrowser $client;
     private EntityManagerInterface $entityManager;
     private UserPasswordHasherInterface $passwordHasher;
+    private string $sensorApiKey = 'test-sensor-api-key';
+    private string $sensorId = 'sensor-test-auth';
 
     protected function setUp(): void
     {
         $this->client = static::createClient();
         $container = static::getContainer();
-        
+
         $this->entityManager = $container->get(EntityManagerInterface::class);
         $this->passwordHasher = $container->get(UserPasswordHasherInterface::class);
+
+        $this->ensureTestSensorExists();
+        $this->client->setServerParameters([
+            'HTTP_X_SENSOR_API_KEY' => $this->sensorApiKey,
+            'HTTP_X_SENSOR_ID' => $this->sensorId,
+        ]);
     }
 
     protected function tearDown(): void
     {
         parent::tearDown();
         $this->entityManager->close();
+    }
+
+    private function ensureTestSensorExists(): void
+    {
+        $sensor = $this->entityManager->getRepository(Sensor::class)->findOneBy(['unique_id' => $this->sensorId]);
+        if ($sensor !== null) {
+            return;
+        }
+
+        $sensor = new Sensor();
+        $sensor->setUniqueId($this->sensorId);
+        $sensor->setApiKey($this->sensorApiKey);
+        $sensor->setStatus('active');
+        $sensor->setDataTypes(['temperature', 'humidity', 'pressure', 'count']);
+
+        $this->entityManager->persist($sensor);
+        $this->entityManager->flush();
     }
 
     public function testHeartbeatEndpointReturnsSuccess(): void

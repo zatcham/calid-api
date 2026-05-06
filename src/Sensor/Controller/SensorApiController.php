@@ -11,7 +11,6 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Security\Http\Attribute\IsGranted;
 use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 use OpenApi\Attributes as OA;
@@ -21,7 +20,6 @@ use OpenApi\Attributes as OA;
  * These endpoints are authenticated via API keys, not user sessions.
  * Security is handled by the M2M authenticator, not IsGranted attributes.
  */
-#[Route('/api/v1/sensor/m2m', name: 'api.sensor.m2m.')]
 #[OA\Tag(name: 'Sensor - M2M API', description: 'Endpoints for machine-to-machine sensor data ingestion')]
 class SensorApiController extends AbstractController
 {
@@ -29,7 +27,8 @@ class SensorApiController extends AbstractController
         private readonly ValidatorInterface $validator
     ) {}
 
-    #[Route('/data', name: 'data-write', methods: ['POST'])]
+    #[Route('/api/v1/sensor/m2m/data', name: 'api.sensor.m2m.data-write', methods: ['POST'])]
+    #[Route('/api/sensor/m2m/data', name: 'api.sensor.m2m.legacy.data-write', methods: ['POST'])]
     #[OA\Post(description: 'Write data from sensor to DB')]
     public function writeData(
         Request $request,
@@ -37,6 +36,21 @@ class SensorApiController extends AbstractController
         SensorAlertService $alertService
     ): JsonResponse {
         try {
+            $contentType = strtolower((string) $request->headers->get('Content-Type', ''));
+            if ($contentType === '') {
+                return new JsonResponse(
+                    ['status' => 'error', 'message' => 'Content-Type header is required'],
+                    Response::HTTP_BAD_REQUEST
+                );
+            }
+
+            if (!str_starts_with($contentType, 'application/json')) {
+                return new JsonResponse(
+                    ['status' => 'error', 'message' => 'Unsupported content type'],
+                    Response::HTTP_UNSUPPORTED_MEDIA_TYPE
+                );
+            }
+
             $data = json_decode($request->getContent(), true, 512, JSON_THROW_ON_ERROR);
 
             if (!is_array($data)) {
@@ -113,7 +127,8 @@ class SensorApiController extends AbstractController
         }
     }
 
-    #[Route('/heartbeat', name: 'heartbeat', methods: ['GET'])]
+    #[Route('/api/v1/sensor/m2m/heartbeat', name: 'api.sensor.m2m.heartbeat', methods: ['GET'])]
+    #[Route('/api/sensor/m2m/heartbeat', name: 'api.sensor.m2m.legacy.heartbeat', methods: ['GET'])]
     public function heartbeat(): JsonResponse
     {
         return new JsonResponse(['status' => 'success']);
