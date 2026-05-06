@@ -11,6 +11,7 @@ use App\User\Repository\NotificationRepository;
 use App\User\Repository\UserRepository;
 use App\User\Repository\UserSettingsRepository;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Log\LoggerInterface;
 use Symfony\Component\Mailer\MailerInterface;
 use Symfony\Component\Mime\Email;
 
@@ -20,13 +21,23 @@ class NotificationService {
     private UserRepository $userRepository;
     private UserSettingsRepository $userSettingsRepository;
     private MailerInterface $mailer;
+    private LoggerInterface $logger;
 
-    public function __construct(EntityManagerInterface $entityManager, MailerInterface $mailer, NotificationRepository $notificationRepository, UserRepository $userRepository)
+    public function __construct(
+        EntityManagerInterface $entityManager,
+        MailerInterface $mailer,
+        NotificationRepository $notificationRepository,
+        UserRepository $userRepository,
+        UserSettingsRepository $userSettingsRepository,
+        LoggerInterface $logger
+    )
     {
         $this->entityManager = $entityManager;
         $this->notificationRepository = $notificationRepository;
         $this->userRepository = $userRepository;
+        $this->userSettingsRepository = $userSettingsRepository;
         $this->mailer = $mailer;
+        $this->logger = $logger;
     }
 
     public function createAlertNotification(User $user, SensorAlert $alert, string $icon = 'fa fa-exclamation-circle', string $severity = 'warning', bool $isGlobal = false): void
@@ -41,8 +52,8 @@ class NotificationService {
         $notification->setSeverity($severity);
         $notification->setUser($user);
 
-        $this->em->persist($notification);
-        $this->em->flush();
+        $this->entityManager->persist($notification);
+        $this->entityManager->flush();
 
         // Send notifications based on user preferences
         $this->sendBasedOnPreference($user, $notification);
@@ -51,7 +62,7 @@ class NotificationService {
     private function sendBasedOnPreference(User $user, Notification $notification) {
         $settings = $this->userSettingsRepository->findOneBy(['user' => $user]);
         if ($settings) {
-            if ($settings->isNotifyByEmail()) {
+            if ($settings->isNotifyAlertsByEmail()) {
                 $this->sendEmailNotification($user, $notification);
             }
             if ($settings->isNotifyBySms()) {
@@ -88,12 +99,12 @@ class NotificationService {
 
     private function sendSmsNotification(User $user, Notification $notification): void
     {
-        // Implement SMS notification logic here
+        $this->logger->info('SMS notification skipped: no SMS gateway configured', ['userId' => $user->getId(), 'notificationId' => $notification->getId()]);
     }
 
     private function sendPushNotification(User $user, Notification $notification): void
     {
-        // Implement push notification logic here
+        $this->logger->info('Push notification skipped: no push subscription configured', ['userId' => $user->getId(), 'notificationId' => $notification->getId()]);
     }
 
 

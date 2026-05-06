@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace App\Notification\Service;
 
 use App\Alerts\Entity\SensorAlert;
+use App\Shared\Notification\NotificationDispatcher;
+use App\Shared\Notification\NotificationMessage;
+use App\Shared\Notification\NotificationRecipient;
 use App\User\Entity\Notification;
 use App\User\Entity\User;
 use App\User\Repository\UserSettingsRepository;
@@ -24,6 +27,7 @@ class NotificationDispatchService
         private readonly UserSettingsRepository $userSettingsRepository,
         private readonly LoggerInterface $logger,
         private readonly ?TelegramNotificationService $telegramService = null,
+        private readonly ?NotificationDispatcher $notificationDispatcher = null,
     ) {}
 
     /**
@@ -107,20 +111,42 @@ class NotificationDispatchService
 
     private function sendSmsNotification(User $user, Notification $notification): void
     {
-        // SMS implementation placeholder
-        $this->logger->info('SMS notification would be sent', [
-            'userId' => $user->getId(),
-            'message' => $notification->getMessage()
-        ]);
+        if ($this->notificationDispatcher === null) {
+            $this->logger->warning('Notification dispatcher unavailable for SMS', ['userId' => $user->getId()]);
+            return;
+        }
+
+        $message = new NotificationMessage(
+            subject: 'Calid Alert',
+            body: $notification->getMessage() ?? '',
+            severity: $notification->getSeverity() ?? 'warning',
+            channels: ['sms'],
+            category: 'alert',
+            metadata: ['notification_id' => $notification->getId()],
+        );
+
+        $results = $this->notificationDispatcher->dispatch($message, NotificationRecipient::fromUser($user));
+        $this->logger->info('SMS dispatch attempted', ['userId' => $user->getId(), 'resultCount' => count($results)]);
     }
 
     private function sendPushNotification(User $user, Notification $notification): void
     {
-        // Push notification implementation placeholder
-        $this->logger->info('Push notification would be sent', [
-            'userId' => $user->getId(),
-            'message' => $notification->getMessage()
-        ]);
+        if ($this->notificationDispatcher === null) {
+            $this->logger->warning('Notification dispatcher unavailable for push', ['userId' => $user->getId()]);
+            return;
+        }
+
+        $message = new NotificationMessage(
+            subject: 'Calid Alert',
+            body: $notification->getMessage() ?? '',
+            severity: $notification->getSeverity() ?? 'warning',
+            channels: ['push'],
+            category: 'alert',
+            metadata: ['notification_id' => $notification->getId()],
+        );
+
+        $results = $this->notificationDispatcher->dispatch($message, NotificationRecipient::fromUser($user));
+        $this->logger->info('Push dispatch attempted', ['userId' => $user->getId(), 'resultCount' => count($results)]);
     }
 
     private function sendTelegramNotification(User $user, Notification $notification): void
