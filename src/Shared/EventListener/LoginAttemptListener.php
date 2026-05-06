@@ -110,6 +110,9 @@ final class LoginAttemptListener
         } else {
             $similarityScore = $this->calculateSimilarityScore($loginAttempt);
         }
+        if ($this->isProxyOrVpn($ipAddress)) {
+            $similarityScore = min($similarityScore, 0.2);
+        }
         $loginAttempt->setSimilarityScore($similarityScore);
 
         if ($this->isSuspiciousAttempt($similarityScore) && !$this->findRecentVerifiedAttempt($user, $ipAddress, $userAgent)) {
@@ -278,14 +281,31 @@ final class LoginAttemptListener
         return $similarityScore < $threshold; // If the similarity score is less than threshold, it is suspicious
     }
 
-    /**
-     * TODO : Not yet implemented
-     * @param string $ipAddress
-     * @return bool
-     */
     private function isProxyOrVpn(string $ipAddress): bool
     {
-        return false; // Placeholder
+        if ($ipAddress === '' || $ipAddress === 'unknown' || $this->isIpAllowed($ipAddress)) {
+            return false;
+        }
+
+        $details = $this->fetchIpDetails($ipAddress);
+
+        $privacy = $details['privacy'] ?? null;
+        if (is_array($privacy)) {
+            foreach (['vpn', 'proxy', 'tor', 'relay', 'hosting'] as $flag) {
+                if (($privacy[$flag] ?? false) === true) {
+                    return true;
+                }
+            }
+        }
+
+        foreach (['org', 'hostname'] as $field) {
+            $value = strtolower((string) ($details[$field] ?? ''));
+            if ($value !== '' && (str_contains($value, 'vpn') || str_contains($value, 'proxy') || str_contains($value, 'tor'))) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
