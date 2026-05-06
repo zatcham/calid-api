@@ -300,15 +300,8 @@ class ArchivalService
             throw new \RuntimeException('S3 storage service is not configured');
         }
 
-        $tempFile = tempnam(sys_get_temp_dir(), 'archive_');
-        file_put_contents($tempFile, $data);
-
-        try {
-            $s3Path = str_replace('s3://', '', $path);
-            $this->s3Service->uploadFile($tempFile, $s3Path);
-        } finally {
-            unlink($tempFile);
-        }
+        $s3Path = str_replace('s3://', '', $path);
+        $this->s3Service->uploadObject($s3Path, $data);
     }
 
     private function archiveToLocalFile(string $data, string $path): void
@@ -327,7 +320,12 @@ class ArchivalService
     private function loadFromStorage(string $path): string
     {
         if ($this->isS3Path($path)) {
-            throw new \RuntimeException('S3 restore not implemented - use presigned URL to download first');
+            if ($this->s3Service === null) {
+                throw new \RuntimeException('S3 storage service is not configured');
+            }
+
+            $s3Path = str_replace('s3://', '', $path);
+            return $this->s3Service->getObject($s3Path);
         }
 
         if (!file_exists($path)) {

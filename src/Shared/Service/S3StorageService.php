@@ -27,7 +27,7 @@ class S3StorageService
     {
         try {
             $result = $this->s3Client->putObject([
-                'Bucket' => $_ENV['S3_BUCKET'],
+                'Bucket' => $this->getBucketName(),
                 'Key' => 'uploads/' . $fileName, // uploads is public path on s3
                 'SourceFile' => $filePath,
                 'ACL' => 'public', // Make the object publicly accessible
@@ -50,7 +50,7 @@ class S3StorageService
     {
         try {
             $cmd = $this->s3Client->getCommand('GetObject', [
-                'Bucket' => $this->bucketName,
+                'Bucket' => $this->getBucketName(),
                 'Key' => $fileName,
             ]);
 
@@ -61,5 +61,34 @@ class S3StorageService
             error_log('Failed to generate presigned URL for file: ' . $e->getMessage());
             return null;
         }
+    }
+
+    public function uploadObject(string $key, string $body): void
+    {
+        $this->s3Client->putObject([
+            'Bucket' => $this->getBucketName(),
+            'Key' => $key,
+            'Body' => $body,
+        ]);
+    }
+
+    public function getObject(string $key): string
+    {
+        $result = $this->s3Client->getObject([
+            'Bucket' => $this->getBucketName(),
+            'Key' => $key,
+        ]);
+
+        return (string) $result['Body'];
+    }
+
+    private function getBucketName(): string
+    {
+        $bucket = $_ENV['S3_BUCKET'] ?? '';
+        if ($bucket === '') {
+            throw new \RuntimeException('S3_BUCKET is not configured');
+        }
+
+        return $bucket;
     }
 }
