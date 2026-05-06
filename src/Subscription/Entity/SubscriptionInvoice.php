@@ -47,20 +47,11 @@ class SubscriptionInvoice
         $this->createdAt = new \DateTimeImmutable();
     }
 
-    #[ORM\PrePersist]
-    public function setInvoiceNumber(): void
+    public function setInvoiceNumber(string $invoiceNumber): static
     {
-        if ($this->invoiceNumber === null) {
-            $year = $this->createdAt->format('Y');
-            $nextNumber = $this->getNextInvoiceNumber($year);
-            $this->invoiceNumber = sprintf('%s%06d', $year, $nextNumber);
-        }
-    }
+        $this->invoiceNumber = $invoiceNumber;
 
-    private function getNextInvoiceNumber(string $year): int
-    {
-        // This will be implemented in the repository
-        return 1; // Placeholder
+        return $this;
     }
 
     public function getId(): ?int

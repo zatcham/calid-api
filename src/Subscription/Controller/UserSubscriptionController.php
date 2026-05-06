@@ -385,9 +385,10 @@ class UserSubscriptionController extends AbstractController
         try {
             $discount = new SubscriptionDiscount();
             $value = (float) $data['value'];
+            $validUntil = isset($data['valid_until']) ? new \DateTimeImmutable((string) $data['valid_until']) : new \DateTimeImmutable('+1 year');
             $discount->setCode($data['code']);
             $discount->setType($data['type']);
-            $discount->setValidUntil($data['valid_until'] ?? new \DateTimeImmutable('+1 year'));
+            $discount->setValidUntil($validUntil);
             $discount->setMaxUsages($data['max_usages'] ?? null);
             $discount->setApplicablePlans($data['applicable_plans'] ?? []);
             $discount->setDescription($data['description'] ?? null);
@@ -397,7 +398,19 @@ class UserSubscriptionController extends AbstractController
             return new JsonResponse(['message' => 'Error creating discount code'], Response::HTTP_INTERNAL_SERVER_ERROR);
         }
 
-        return new JsonResponse(['message' => 'Discount created'], Response::HTTP_OK); // TODO : Return object
+        return new JsonResponse([
+            'message' => 'Discount created',
+            'discount' => [
+                'id' => $discount->getId(),
+                'code' => $discount->getCode(),
+                'type' => $discount->getType(),
+                'value' => $discount->getValue(),
+                'valid_until' => $discount->getValidUntil()?->format('Y-m-d H:i:s'),
+                'max_usages' => $discount->getMaxUsages(),
+                'applicable_plans' => $discount->getApplicablePlans(),
+                'description' => $discount->getDescription(),
+            ],
+        ], Response::HTTP_OK);
     }
 
     private function validateDiscountCodeData(array $data): bool

@@ -34,9 +34,15 @@ class SubscriptionInvoiceService
         ?User $user = null,
         ?Organisation $organisation = null,
     ): SubscriptionInvoice {
+        /** @var SubscriptionInvoiceRepository $repository */
+        $repository = $this->entityManager->getRepository(SubscriptionInvoice::class);
+        $year = (new \DateTimeImmutable())->format('Y');
+        $nextNumber = $repository->getNextInvoiceNumber($year);
+
         $invoice = new SubscriptionInvoice();
         $invoice->setAmount($amount);
         $invoice->setCurrency($currency);
+        $invoice->setInvoiceNumber(sprintf('%s%06d', $year, $nextNumber));
 
         if ($organisation) {
             $invoice->setOrganisation($organisation);
